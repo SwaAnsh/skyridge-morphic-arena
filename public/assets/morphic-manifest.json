@@ -1,0 +1,86 @@
+{
+  "org": "BD Org - Demos (0197452d-bb80-773a-bb76-de67fa90573f)",
+  "chatUrl": "https://studio.morphic.com/editor/01a1ef75-5141-75ba-b259-626d530f95cf/copilot/01a2b5ba-f73c-7cad-bd94-e50a7308c211",
+  "assets": [
+    {
+      "key": "operative",
+      "role": "3D Rigged Operative (SKIRR — 62 bones, idle/walk/run)",
+      "morphicModel": "Morphic GPT Image 2 → Tripo H3.5 → Auto-Rig",
+      "morphicAssetId": "01a2b5c4-a247-7044-a5dd-5d8abba7dfae",
+      "path": "./assets/models/operative_rigged.glb",
+      "kind": "glb"
+    },
+    {
+      "key": "weapon",
+      "role": "3D Pulse SMG (RIPRAP)",
+      "morphicModel": "Morphic Meshy 7.5 (Text to 3D)",
+      "morphicAssetId": "01a2b5be-3122-763e-a93c-b22b3814d237",
+      "path": "./assets/models/riprap_smg.glb",
+      "kind": "glb"
+    },
+    {
+      "key": "beacon",
+      "role": "3D Capture Beacon (Node 09)",
+      "morphicModel": "Morphic Meshy 7.5 (Text to 3D)",
+      "morphicAssetId": "01a2b5bd-f704-7376-b8e2-bc08f672942b",
+      "path": "./assets/models/node09_beacon.glb",
+      "kind": "glb"
+    },
+    {
+      "key": "cover",
+      "role": "3D Rooftop HVAC Cover Barricade",
+      "morphicModel": "Morphic Meshy 7.5 (Text to 3D)",
+      "morphicAssetId": "01a2b5be-547e-7421-be86-c91606c4a37d",
+      "path": "./assets/models/cover_barricade.glb",
+      "kind": "glb"
+    },
+    {
+      "key": "plaza_texture",
+      "role": "Mediterranean Sandstone Plaza Texture",
+      "morphicModel": "Morphic GPT Image 2",
+      "morphicAssetId": "01a2b5bd-094c-742f-9e0c-43dc1a6a3c3e",
+      "path": "./assets/textures/plaza_stone.jpg",
+      "kind": "texture"
+    },
+    {
+      "key": "wall_texture",
+      "role": "Weathered Terracotta Stucco Texture",
+      "morphicModel": "Morphic GPT Image 2",
+      "morphicAssetId": "01a2b5bd-149a-7403-ae7e-e6c248896424",
+      "path": "./assets/textures/terracotta_wall.jpg",
+      "kind": "texture"
+    },
+    {
+      "key": "portrait_ember",
+      "role": "Team Ember HUD Portrait (SKIRR)",
+      "morphicModel": "Morphic GPT Image 2",
+      "morphicAssetId": "01a2b5bd-1ac0-73f1-89be-ecfbd7772e14",
+      "path": "./assets/portraits/skirr.jpg",
+      "kind": "portrait"
+    },
+    {
+      "key": "portrait_cobalt",
+      "role": "Team Cobalt HUD Portrait (OSSIA)",
+      "morphicModel": "Morphic GPT Image 2",
+      "morphicAssetId": "01a2b5bd-1e13-7003-a1de-25078efaad14",
+      "path": "./assets/portraits/ossia.jpg",
+      "kind": "portrait"
+    },
+    {
+      "key": "sfx_gunshot",
+      "role": "Pulse Carbine Gunshot SFX",
+      "morphicModel": "Morphic Audio SFX",
+      "morphicAssetId": "01a2b5bc-7eb4-7373-b722-fb7e7b97e37c",
+      "path": "./assets/audio/gunshot.mp3",
+      "kind": "audio"
+    },
+    {
+      "key": "bgm_arena",
+      "role": "Tactical Arena Music Loop",
+      "morphicModel": "Morphic Audio Music",
+      "morphicAssetId": "01a2b5bd-3987-736f-9b12-cf1d6d96045c",
+      "path": "./assets/audio/arena_bgm.mp3",
+      "kind": "audio"
+    }
+  ]
+}

@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>SKYRIDGE // Node 09 — 3v3 & 1v1 Arena Shooter (Powered by Morphic)</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314191f'/%3E%3Cpolygon points='32,8 54,48 32,38 10,48' fill='%23e85a2a'/%3E%3C/svg%3E" />
+    <meta
+      name="description"
+      content="Real-time 3v3 & 1v1 rooftop multiplayer arena shooter built with Morphic 3D models, auto-rigged characters, textures & SFX."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="game-root">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- LOBBY OVERLAY (Floats cleanly over live 3D Mediterranean rooftops) -->
+      <section id="lobby-overlay" class="lobby-overlay">
+        <div class="lobby-panel">
+          <div class="lobby-brand">
+            <div class="morphic-badge">
+              <span class="badge-dot"></span>
+              <span>Built with Morphic 3D &amp; Audio</span>
+            </div>
+            <h1 class="lobby-title">SKYRIDGE</h1>
+            <p class="lobby-sub">Node 09 · Rooftop Capture Arena</p>
+          </div>
+
+          <div class="lobby-form">
+            <div class="field-row">
+              <label for="player-name">Callsign</label>
+              <input id="player-name" type="text" maxlength="14" value="SKIRR" autocomplete="off" />
+            </div>
+
+            <div class="field-row">
+              <label>Match format</label>
+              <div class="seg-group" id="mode-selector">
+                <button type="button" class="seg-btn active" data-mode="3v3">3v3 Squad</button>
+                <button type="button" class="seg-btn" data-mode="1v1">1v1 Duel</button>
+              </div>
+            </div>
+
+            <div class="field-row">
+              <label>Squad</label>
+              <div class="seg-group" id="team-selector">
+                <button type="button" class="seg-btn active" data-team="auto">Auto</button>
+                <button type="button" class="seg-btn team-ember" data-team="ember">Ember</button>
+                <button type="button" class="seg-btn team-cobalt" data-team="cobalt">Cobalt</button>
+              </div>
+            </div>
+
+            <div class="field-row">
+              <label for="room-code">Multiplayer room</label>
+              <div class="room-input-wrap">
+                <input id="room-code" type="text" maxlength="10" autocomplete="off" />
+                <button type="button" id="copy-link-btn" class="ghost-btn" title="Copy room invite link">
+                  Copy link
+                </button>
+              </div>
+            </div>
+
+            <div class="net-status-row">
+              <span id="net-dot" class="net-dot connecting"></span>
+              <span id="net-status-text">Connecting to live room...</span>
+              <span id="peer-count-pill" class="peer-pill">1 online · bots fill rest</span>
+            </div>
+
+            <button type="button" id="deploy-btn" class="deploy-btn">
+              Deploy to Node 09
+            </button>
+
+            <div class="controls-strip">
+              <span><strong>WASD</strong> Move</span>
+              <span><strong>Space</strong> Wing-Jets</span>
+              <span><strong>Shift</strong> Dash</span>
+              <span><strong>Click</strong> Fire</span>
+              <span><strong>R</strong> Reload</span>
+            </div>
+          </div>
+
+          <div class="lobby-footer">
+            <button type="button" id="open-assets-btn" class="assets-trigger">
+              Inspect Morphic assets (<span id="asset-load-status">loading...</span>)
+            </button>
+            <button type="button" id="toggle-music-btn" class="sound-trigger" aria-label="Toggle music">
+              Sound: On
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- MORPHIC ASSET CREDITS MODAL -->
+      <aside id="assets-modal" class="assets-modal hidden">
+        <div class="assets-card">
+          <div class="assets-card-head">
+            <div>
+              <h2>Morphic Asset Pipeline</h2>
+              <p>Every 3D model, texture, portrait, and sound loaded live in this match.</p>
+            </div>
+            <button type="button" id="close-assets-btn" class="close-btn">Close</button>
+          </div>
+          <ul id="morphic-assets-list" class="assets-list"></ul>
+        </div>
+      </aside>
+
+      <!-- IN-GAME TACTICAL HUD -->
+      <div id="hud-layer" class="hud-layer hidden">
+        <!-- Top-left circular radar -->
+        <div class="radar-wrap">
+          <canvas id="radar-canvas" width="144" height="144"></canvas>
+          <div id="radar-dist" class="radar-dist">NODE 09 · 24M</div>
+        </div>
+
+        <!-- Top-center match scoreboard & Node 09 status -->
+        <div class="top-match-bar">
+          <div class="team-score ember">
+            <div class="pips" id="ember-pips"></div>
+            <span class="score-num" id="ember-score">0</span>
+          </div>
+
+          <div class="center-clock-wrap">
+            <div class="match-clock" id="match-clock">03:00</div>
+            <div class="node-bar-wrap">
+              <div class="node-label" id="node-state-label">NODE 09 · NEUTRAL</div>
+              <div class="node-track">
+                <div class="node-fill" id="node-fill"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="team-score cobalt">
+            <span class="score-num" id="cobalt-score">0</span>
+            <div class="pips" id="cobalt-pips"></div>
+          </div>
+        </div>
+
+        <!-- Top-right room & menu quick actions -->
+        <div class="top-right-actions">
+          <span class="hud-room-tag" id="hud-room-tag">ROOM · NODE09</span>
+          <button type="button" id="hud-copy-btn" class="hud-mini-btn">Invite</button>
+          <button type="button" id="hud-menu-btn" class="hud-mini-btn">Menu</button>
+        </div>
+
+        <!-- Right-side Killfeed -->
+        <div id="killfeed" class="killfeed"></div>
+
+        <!-- Center dynamic crosshair & hit feedback -->
+        <div id="crosshair" class="crosshair">
+          <span class="ch-tick ch-t"></span>
+          <span class="ch-tick ch-b"></span>
+          <span class="ch-tick ch-l"></span>
+          <span class="ch-tick ch-r"></span>
+          <span class="ch-dot"></span>
+          <div id="hitmarker" class="hitmarker"></div>
+        </div>
+
+        <!-- Directional damage arc & screen vignette -->
+        <div id="damage-vignette" class="damage-vignette"></div>
+        <div id="event-banner" class="event-banner"></div>
+
+        <!-- Respawn overlay -->
+        <div id="respawn-overlay" class="respawn-overlay hidden">
+          <div class="respawn-card">
+            <div class="respawn-title" id="respawn-killer">Eliminated</div>
+            <div class="respawn-timer" id="respawn-countdown">Redeploying in 3.0s</div>
+          </div>
+        </div>
+
+        <!-- Bottom-left Hero Portrait & Health -->
+        <div class="bottom-left-hud">
+          <div class="portrait-frame" id="hud-portrait-frame">
+            <img id="hud-portrait" alt="Operative portrait" />
+          </div>
+          <div class="vitals-block">
+            <div class="vitals-top">
+              <span class="hp-big" id="hud-hp">120</span>
+              <span class="shield-val" id="hud-shield">+40</span>
+              <span class="callsign-tag" id="hud-callsign">SKIRR</span>
+            </div>
+            <div class="hp-bar-track">
+              <div class="hp-bar-fill" id="hud-hp-bar"></div>
+              <div class="shield-bar-fill" id="hud-shield-bar"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom-right Mobility & Weapon -->
+        <div class="bottom-right-hud">
+          <div class="ability-cluster">
+            <div class="ability-box">
+              <div class="ability-head">
+                <span>Wing-Jets</span>
+                <span class="key-cap">SPACE</span>
+              </div>
+              <div class="meter-track"><div class="meter-fill jet" id="hud-jet-bar"></div></div>
+            </div>
+            <div class="ability-box">
+              <div class="ability-head">
+                <span>Vector Dash</span>
+                <span class="key-cap">SHIFT</span>
+              </div>
+              <div class="meter-track"><div class="meter-fill dash" id="hud-dash-bar"></div></div>
+            </div>
+          </div>
+
+          <div class="weapon-cluster">
+            <div class="weapon-name">RIPRAP SMG</div>
+            <div class="ammo-readout">
+              <span id="hud-ammo" class="ammo-cur">36</span>
+              <span class="ammo-sep">/</span>
+              <span id="hud-ammo-max" class="ammo-max">36</span>
+            </div>
+            <div id="reload-hint" class="reload-hint hidden">Reloading...</div>
+          </div>
+        </div>
+
+        <!-- Pointer lock resume prompt (Desktop) -->
+        <div id="resume-prompt" class="resume-prompt hidden">
+          <button type="button" id="resume-lock-btn" class="resume-btn">Click to Lock Aim &amp; Play</button>
+          <p>Press Esc anytime for menu or to copy invite link</p>
+        </div>
+
+        <!-- Mobile / Touch Dual-Stick Controls -->
+        <div id="touch-controls" class="touch-controls hidden">
+          <div id="touch-move-zone" class="touch-move-zone">
+            <div id="touch-stick-base" class="touch-stick-base">
+              <div id="touch-stick-knob" class="touch-stick-knob"></div>
+            </div>
+          </div>
+          <div id="touch-look-zone" class="touch-look-zone"></div>
+          <div class="touch-action-pad">
+            <button type="button" id="touch-fire-btn" class="touch-btn fire">FIRE</button>
+            <button type="button" id="touch-jet-btn" class="touch-btn jet">JET</button>
+            <button type="button" id="touch-dash-btn" class="touch-btn dash">DASH</button>
+            <button type="button" id="touch-reload-btn" class="touch-btn reload">R</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- MATCH END OVERLAY -->
+      <section id="victory-overlay" class="victory-overlay hidden">
+        <div class="victory-card">
+          <div id="victory-kicker" class="victory-kicker">Match complete</div>
+          <h2 id="victory-title" class="victory-title">EMBER VICTORY</h2>
+          <div id="victory-scoreline" class="victory-scoreline">100 — 64</div>
+          <div id="victory-scoreboard" class="victory-scoreboard"></div>
+          <div class="victory-actions">
+            <button type="button" id="rematch-btn" class="deploy-btn">Play Rematch</button>
+            <button type="button" id="back-lobby-btn" class="ghost-btn">Back to Lobby</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
