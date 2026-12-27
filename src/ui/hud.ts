@@ -1,5 +1,12 @@
 import type { ArenaData } from '../world/arenaBuilder';
-import type { CombatantState, MatchState, MorphicAssetEntry, TeamId } from '../types';
+import {
+  WEAPONS,
+  type CombatantState,
+  type MatchState,
+  type MorphicAssetEntry,
+  type TeamId,
+  type WeaponId,
+} from '../types';
 
 export interface HudCallbacks {
   onCopyInvite: () => void;
@@ -7,25 +14,35 @@ export interface HudCallbacks {
   onResumeLock: () => void;
   onRematch: () => void;
   onBackLobby: () => void;
+  onSelectWeapon: (id: WeaponId) => void;
+  onTriggerAbility: (ab: 'smoke' | 'updraft' | 'dash') => void;
 }
 
 export class HudController {
   private radarCanvas = document.getElementById('radar-canvas') as HTMLCanvasElement;
   private radarCtx = this.radarCanvas.getContext('2d')!;
-  private radarDistEl = document.getElementById('radar-dist')!;
+  private zoneCalloutEl = document.getElementById('zone-callout')!;
   private emberScoreEl = document.getElementById('ember-score')!;
   private cobaltScoreEl = document.getElementById('cobalt-score')!;
   private emberPipsEl = document.getElementById('ember-pips')!;
   private cobaltPipsEl = document.getElementById('cobalt-pips')!;
   private clockEl = document.getElementById('match-clock')!;
-  private nodeLabelEl = document.getElementById('node-state-label')!;
-  private nodeFillEl = document.getElementById('node-fill')!;
+  private phaseLabelEl = document.getElementById('round-phase-label')!;
   private hudRoomTagEl = document.getElementById('hud-room-tag')!;
   private killfeedEl = document.getElementById('killfeed')!;
+  private damageNumsEl = document.getElementById('damage-numbers')!;
   private crosshairEl = document.getElementById('crosshair')!;
   private hitmarkerEl = document.getElementById('hitmarker')!;
+  private sniperScopeEl = document.getElementById('sniper-scope')!;
+  private spikePromptEl = document.getElementById('spike-prompt')!;
+  private spikePromptTextEl = document.getElementById('spike-prompt-text')!;
+  private spikeBarFillEl = document.getElementById('spike-bar-fill')!;
+  private touchSpikeBtn = document.getElementById('touch-spike-btn')!;
   private damageVignetteEl = document.getElementById('damage-vignette')!;
   private eventBannerEl = document.getElementById('event-banner')!;
+  private killEmblemEl = document.getElementById('kill-emblem')!;
+  private keCountEl = document.getElementById('ke-count')!;
+  private keLabelEl = document.getElementById('ke-label')!;
   private respawnOverlayEl = document.getElementById('respawn-overlay')!;
   private respawnKillerEl = document.getElementById('respawn-killer')!;
   private respawnTimerEl = document.getElementById('respawn-countdown')!;
@@ -36,8 +53,7 @@ export class HudController {
   private callsignEl = document.getElementById('hud-callsign')!;
   private hpBarEl = document.getElementById('hud-hp-bar')!;
   private shieldBarEl = document.getElementById('hud-shield-bar')!;
-  private jetBarEl = document.getElementById('hud-jet-bar')!;
-  private dashBarEl = document.getElementById('hud-dash-bar')!;
+  private weaponNameEl = document.getElementById('hud-weapon-name')!;
   private ammoEl = document.getElementById('hud-ammo')!;
   private ammoMaxEl = document.getElementById('hud-ammo-max')!;
   private reloadHintEl = document.getElementById('reload-hint')!;
@@ -48,10 +64,18 @@ export class HudController {
   private victoryBoardEl = document.getElementById('victory-scoreboard')!;
   private hudLayerEl = document.getElementById('hud-layer')!;
   private touchControlsEl = document.getElementById('touch-controls')!;
+  private cdSmokeEl = document.getElementById('cd-smoke')!;
+  private cdUpdraftEl = document.getElementById('cd-updraft')!;
+  private cdDashEl = document.getElementById('cd-dash')!;
+  private abSmokeBtn = document.getElementById('ab-smoke')!;
+  private abUpdraftBtn = document.getElementById('ab-updraft')!;
+  private abDashBtn = document.getElementById('ab-dash')!;
+  private wpnChips = document.querySelectorAll<HTMLButtonElement>('#weapon-switcher .wpn-chip');
 
   private hitTimer = 0;
   private vignetteTimer = 0;
   private bannerTimer = 0;
+  private emblemTimer = 0;
 
   constructor(callbacks: HudCallbacks) {
     document.getElementById('hud-copy-btn')?.addEventListener('click', callbacks.onCopyInvite);
@@ -59,6 +83,17 @@ export class HudController {
     document.getElementById('resume-lock-btn')?.addEventListener('click', callbacks.onResumeLock);
     document.getElementById('rematch-btn')?.addEventListener('click', callbacks.onRematch);
     document.getElementById('back-lobby-btn')?.addEventListener('click', callbacks.onBackLobby);
+
+    this.wpnChips.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const w = btn.dataset.wpn as WeaponId;
+        if (w) callbacks.onSelectWeapon(w);
+      });
+    });
+
+    this.abSmokeBtn.addEventListener('click', () => callbacks.onTriggerAbility('smoke'));
+    this.abUpdraftBtn.addEventListener('click', () => callbacks.onTriggerAbility('updraft'));
+    this.abDashBtn.addEventListener('click', () => callbacks.onTriggerAbility('dash'));
   }
 
   public setVisible(show: boolean, isTouch: boolean) {
@@ -80,6 +115,17 @@ export class HudController {
     this.bottomLeftEl.classList.toggle('cobalt', team === 'cobalt');
   }
 
+  public setActiveWeaponUI(weapon: WeaponId) {
+    this.weaponNameEl.textContent = WEAPONS[weapon].name;
+    this.ammoMaxEl.textContent = String(WEAPONS[weapon].magSize);
+    this.wpnChips.forEach((b) => b.classList.toggle('active', b.dataset.wpn === weapon));
+  }
+
+  public setScoped(scoped: boolean) {
+    this.sniperScopeEl.classList.toggle('hidden', !scoped);
+    this.crosshairEl.classList.toggle('hidden', scoped);
+  }
+
   public renderAssetList(manifest: MorphicAssetEntry[]) {
     const list = document.getElementById('morphic-assets-list');
     const summary = document.getElementById('asset-load-status');
@@ -97,15 +143,30 @@ export class HudController {
       li.append(left, pill);
       list.appendChild(li);
     }
-    if (summary) {
-      summary.textContent = `${loaded}/${manifest.length} live`;
-    }
+    if (summary) summary.textContent = `${loaded}/${manifest.length} live`;
   }
 
   public flashHitmarker(kill: boolean) {
     this.hitmarkerEl.classList.add('show');
     this.hitmarkerEl.classList.toggle('kill', kill);
-    this.hitTimer = kill ? 0.24 : 0.12;
+    this.hitTimer = kill ? 0.25 : 0.12;
+  }
+
+  public spawnDamageNumber(screenX: number, screenY: number, damage: number, headshot: boolean) {
+    const el = document.createElement('div');
+    el.className = `dmg-pop ${headshot ? 'hs' : ''}`;
+    el.textContent = headshot ? `${damage} HS` : `-${damage}`;
+    el.style.left = `${screenX}px`;
+    el.style.top = `${screenY}px`;
+    this.damageNumsEl.appendChild(el);
+    window.setTimeout(() => el.remove(), 700);
+  }
+
+  public showKillEmblem(killsInRound: number, victimName: string, headshot: boolean) {
+    this.keCountEl.textContent = killsInRound >= 3 ? 'ACE' : `${killsInRound}K`;
+    this.keLabelEl.textContent = headshot ? `HEADSHOT · ${victimName}` : `ELIMINATED · ${victimName}`;
+    this.killEmblemEl.classList.remove('hidden');
+    this.emblemTimer = 2.1;
   }
 
   public flashDamage() {
@@ -113,23 +174,47 @@ export class HudController {
     this.vignetteTimer = 0.22;
   }
 
-  public showBanner(text: string, color = '#f5b731') {
+  public showBanner(text: string, color = '#ff4655') {
     this.eventBannerEl.textContent = text;
-    this.eventBannerEl.style.borderBottomColor = color;
+    this.eventBannerEl.style.borderLeftColor = color;
+    this.eventBannerEl.style.borderRightColor = color;
     this.eventBannerEl.classList.add('show');
-    this.bannerTimer = 2.4;
+    this.bannerTimer = 2.6;
   }
 
-  public pushKillfeed(killer: string, killerTeam: TeamId, victim: string, victimTeam: TeamId, headshot: boolean) {
+  public pushKillfeed(
+    killer: string,
+    killerTeam: TeamId,
+    victim: string,
+    victimTeam: TeamId,
+    headshot: boolean,
+    weapon: WeaponId
+  ) {
     const item = document.createElement('div');
     item.className = 'kf-item';
-    item.style.borderRightColor = killerTeam === 'ember' ? '#e85a2a' : '#2f7cf6';
-    item.innerHTML = `<span class="kf-${killerTeam}">${killer}</span><span class="kf-sep">${headshot ? '✦ HS' : '▸'}</span><span class="kf-${victimTeam}">${victim}</span>`;
+    item.style.borderRightColor = killerTeam === 'ember' ? '#ff4655' : '#2fd4c6';
+    const wTag = weapon === 'operator' ? 'OP' : weapon === 'spectre' ? 'SMG' : 'VANDAL';
+    item.innerHTML = `<span class="kf-${killerTeam}">${killer}</span><span class="kf-sep">[${wTag}${headshot ? ' ✦' : ''}]</span><span class="kf-${victimTeam}">${victim}</span>`;
     this.killfeedEl.prepend(item);
-    while (this.killfeedEl.children.length > 5) {
-      this.killfeedEl.lastElementChild?.remove();
+    while (this.killfeedEl.children.length > 5) this.killfeedEl.lastElementChild?.remove();
+    window.setTimeout(() => item.remove(), 6000);
+  }
+
+  public setSpikePrompt(show: boolean, label: string, progress: number) {
+    this.spikePromptEl.classList.toggle('hidden', !show);
+    this.touchSpikeBtn.classList.toggle('hidden', !show);
+    if (show) {
+      this.spikePromptTextEl.textContent = label;
+      this.spikeBarFillEl.style.width = `${Math.round(progress * 100)}%`;
     }
-    window.setTimeout(() => item.remove(), 5500);
+  }
+
+  public setSpectatorState(dead: boolean, killerName: string) {
+    this.respawnOverlayEl.classList.toggle('hidden', !dead);
+    if (dead) {
+      this.respawnKillerEl.textContent = killerName ? `ELIMINATED BY ${killerName}` : 'ELIMINATED';
+      this.respawnTimerEl.textContent = 'Spectating live arena · Next round starts automatically';
+    }
   }
 
   public showVictory(match: MatchState, combatants: CombatantState[]) {
@@ -138,23 +223,15 @@ export class HudController {
       return;
     }
     this.victoryOverlayEl.classList.remove('hidden');
-    if (match.winner === 'draw') {
-      this.victoryTitleEl.textContent = 'DRAW MATCH';
-      this.victoryTitleEl.style.color = '#f5b731';
-    } else if (match.winner === 'ember') {
-      this.victoryTitleEl.textContent = 'EMBER VICTORY';
-      this.victoryTitleEl.style.color = '#ff8257';
-    } else {
-      this.victoryTitleEl.textContent = 'COBALT VICTORY';
-      this.victoryTitleEl.style.color = '#6ea8ff';
-    }
-    this.victoryScorelineEl.textContent = `${Math.floor(match.emberScore)} — ${Math.floor(match.cobaltScore)}`;
+    this.victoryTitleEl.textContent = match.winner === 'ember' ? 'ATTACKERS WIN' : 'DEFENDERS WIN';
+    this.victoryTitleEl.style.color = match.winner === 'ember' ? '#ff4655' : '#2fd4c6';
+    this.victoryScorelineEl.textContent = `${match.emberRounds} — ${match.cobaltRounds}`;
 
     const sorted = [...combatants].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
     this.victoryBoardEl.innerHTML = sorted
       .map(
         (c) =>
-          `<div class="vs-row"><span style="color:${c.team === 'ember' ? '#ff9168' : '#7cb6ff'};font-weight:700">${c.name}${c.isBot ? ' (Bot)' : ''}</span><span>${c.kills} K · ${c.deaths} D</span></div>`
+          `<div class="vs-row"><span style="color:${c.team === 'ember' ? '#ff6e7a' : '#5ef2e4'};font-weight:700">${c.name}${c.isBot ? ' (Bot)' : ''}</span><span>${c.kills} K · ${c.deaths} D</span></div>`
       )
       .join('');
   }
@@ -163,24 +240,14 @@ export class HudController {
     this.victoryOverlayEl.classList.add('hidden');
   }
 
-  public setRespawnState(dead: boolean, killerName: string, secondsLeft: number) {
-    this.respawnOverlayEl.classList.toggle('hidden', !dead);
-    if (dead) {
-      this.respawnKillerEl.textContent = killerName ? `Eliminated by ${killerName}` : 'Eliminated';
-      this.respawnTimerEl.textContent = `Redeploying in ${Math.max(0, secondsLeft).toFixed(1)}s`;
-    }
-  }
-
   public update(
     dt: number,
     local: CombatantState,
     allCombatants: CombatantState[],
     match: MatchState,
     arena: ArenaData,
-    jetFuel: number,
-    dashReadyFrac: number,
+    abilities: { smokeCharges: number; updraftCd: number; dashCd: number },
     ammo: number,
-    maxAmmo: number,
     reloading: boolean,
     spreadPx: number
   ) {
@@ -196,65 +263,74 @@ export class HudController {
       this.bannerTimer -= dt;
       if (this.bannerTimer <= 0) this.eventBannerEl.classList.remove('show');
     }
+    if (this.emblemTimer > 0) {
+      this.emblemTimer -= dt;
+      if (this.emblemTimer <= 0) this.killEmblemEl.classList.add('hidden');
+    }
 
-    // Scoreboard & Clock
-    this.emberScoreEl.textContent = String(Math.floor(match.emberScore));
-    this.cobaltScoreEl.textContent = String(Math.floor(match.cobaltScore));
-    const sec = Math.max(0, Math.ceil(match.timeRemaining));
+    // Scoreboard & Round Clock
+    this.emberScoreEl.textContent = String(match.emberRounds);
+    this.cobaltScoreEl.textContent = String(match.cobaltRounds);
+
+    const nowMs = Date.now();
+    const remMs = match.spike.planted ? match.spike.detonateAt - nowMs : match.phaseEndsAt - nowMs;
+    const sec = Math.max(0, Math.ceil(remMs / 1000));
     const mm = String(Math.floor(sec / 60)).padStart(2, '0');
     const ss = String(sec % 60).padStart(2, '0');
     this.clockEl.textContent = `${mm}:${ss}`;
+    this.clockEl.classList.toggle('spike-alert', match.spike.planted);
+
+    if (match.phase === 'buy') {
+      this.phaseLabelEl.textContent = `ROUND ${match.round} · BUY PHASE`;
+    } else if (match.spike.planted) {
+      this.phaseLabelEl.textContent = `SPIKE PLANTED · SITE ${match.spike.site}`;
+    } else if (match.phase === 'round_end') {
+      this.phaseLabelEl.textContent = match.lastRoundReason || 'ROUND OVER';
+    } else {
+      this.phaseLabelEl.textContent = `ROUND ${match.round} · FIRST TO ${match.roundsToWin}`;
+    }
 
     // Alive pips
     const emberList = allCombatants.filter((c) => c.team === 'ember');
     const cobaltList = allCombatants.filter((c) => c.team === 'cobalt');
-    this.emberPipsEl.innerHTML = emberList
-      .map((c) => `<span class="pip ${c.alive ? 'alive' : ''}"></span>`)
-      .join('');
-    this.cobaltPipsEl.innerHTML = cobaltList
-      .map((c) => `<span class="pip ${c.alive ? 'alive' : ''}"></span>`)
-      .join('');
+    this.emberPipsEl.innerHTML = emberList.map((c) => `<span class="pip ${c.alive ? 'alive' : ''}"></span>`).join('');
+    this.cobaltPipsEl.innerHTML = cobaltList.map((c) => `<span class="pip ${c.alive ? 'alive' : ''}"></span>`).join('');
 
-    // Node 09 capture meter
-    const prog = match.node.progress;
-    const absPct = Math.min(100, Math.abs(prog));
-    this.nodeFillEl.style.width = `${absPct}%`;
-    if (match.node.contested) {
-      this.nodeLabelEl.textContent = 'NODE 09 · CONTESTED';
-      this.nodeFillEl.style.backgroundColor = '#ffffff';
-    } else if (match.node.owner === 'ember') {
-      this.nodeLabelEl.textContent = 'NODE 09 · EMBER';
-      this.nodeFillEl.style.backgroundColor = '#e85a2a';
-    } else if (match.node.owner === 'cobalt') {
-      this.nodeLabelEl.textContent = 'NODE 09 · COBALT';
-      this.nodeFillEl.style.backgroundColor = '#2f7cf6';
-    } else {
-      this.nodeLabelEl.textContent =
-        prog > 4 ? 'CAPTURING · EMBER' : prog < -4 ? 'CAPTURING · COBALT' : 'NODE 09 · NEUTRAL';
-      this.nodeFillEl.style.backgroundColor = prog > 4 ? '#e85a2a' : prog < -4 ? '#2f7cf6' : '#f5b731';
-    }
-
-    // Vitals & abilities
+    // Vitals
     this.hpEl.textContent = String(Math.max(0, Math.ceil(local.hp)));
-    this.shieldEl.textContent = `+${Math.max(0, Math.ceil(local.shield))}`;
-    this.hpBarEl.style.width = `${Math.max(0, (local.hp / local.maxHp) * 75)}%`;
-    this.shieldBarEl.style.width = `${Math.max(0, (local.shield / local.maxShield) * 25)}%`;
-    this.jetBarEl.style.width = `${Math.round(jetFuel * 100)}%`;
-    this.dashBarEl.style.width = `${Math.round(dashReadyFrac * 100)}%`;
+    this.shieldEl.textContent = String(Math.max(0, Math.ceil(local.armor)));
+    this.hpBarEl.style.width = `${Math.max(0, (local.hp / local.maxHp) * 67)}%`;
+    this.shieldBarEl.style.width = `${Math.max(0, (local.armor / local.maxArmor) * 33)}%`;
+
+    // Abilities
+    this.cdSmokeEl.textContent = abilities.smokeCharges > 0 ? `${abilities.smokeCharges} CHG` : '0';
+    this.abSmokeBtn.classList.toggle('cooldown', abilities.smokeCharges <= 0);
+    this.cdUpdraftEl.textContent = abilities.updraftCd > 0 ? `${abilities.updraftCd.toFixed(1)}s` : 'RDY';
+    this.abUpdraftBtn.classList.toggle('cooldown', abilities.updraftCd > 0);
+    this.cdDashEl.textContent = abilities.dashCd > 0 ? `${abilities.dashCd.toFixed(1)}s` : 'RDY';
+    this.abDashBtn.classList.toggle('cooldown', abilities.dashCd > 0);
+
+    // Ammo & crosshair
     this.ammoEl.textContent = String(ammo);
-    this.ammoMaxEl.textContent = String(maxAmmo);
     this.reloadHintEl.classList.toggle('hidden', !reloading);
     this.crosshairEl.style.setProperty('--spread', `${spreadPx.toFixed(1)}px`);
 
-    // Distance to Node 09
-    const distNode = Math.round(Math.hypot(local.x, local.z));
-    this.radarDistEl.textContent = distNode <= 7 ? 'IN NODE 09' : `NODE 09 · ${distNode}M`;
+    // Zone callout
+    this.zoneCalloutEl.textContent = this.describeZone(local.x, local.z);
 
-    // Circular Rotating Tactical Radar
-    this.drawRadar(local, allCombatants, arena, match);
+    // Tactical top-down Valorant Minimap
+    this.drawMinimap(local, allCombatants, arena, match);
   }
 
-  private drawRadar(
+  private describeZone(x: number, z: number): string {
+    if (z < -19) return 'ATTACKER SPAWN';
+    if (z > 19) return 'DEFENDER SPAWN';
+    if (x < -11) return z < -8 ? 'A MAIN' : 'A SITE';
+    if (x > 11) return z < -8 ? 'B MAIN' : 'B SITE';
+    return 'MID COURTYARD';
+  }
+
+  private drawMinimap(
     local: CombatantState,
     combatants: CombatantState[],
     arena: ArenaData,
@@ -263,71 +339,89 @@ export class HudController {
     const ctx = this.radarCtx;
     const w = this.radarCanvas.width;
     const h = this.radarCanvas.height;
-    const cx = w / 2;
-    const cy = h / 2;
-    const scale = 2.05;
-
     ctx.clearRect(0, 0, w, h);
 
-    // Subtle concentric radar rings
-    ctx.strokeStyle = 'rgba(255,255,255,0.1)';
-    ctx.lineWidth = 1;
-    for (const r of [24, 48, 68]) {
+    // Fixed Valorant top-down tactical map (North up, entire Ascent 3-lane arena visible!)
+    const sx = w / 58;
+    const sy = h / 66;
+    const toPx = (wx: number, wz: number) => ({
+      px: w / 2 + wx * sx,
+      py: h / 2 + wz * sy,
+    });
+
+    // Floor footprint
+    ctx.fillStyle = 'rgba(236, 232, 225, 0.08)';
+    ctx.fillRect(6, 6, w - 12, h - 12);
+
+    // Map walls & sites
+    for (const r of arena.mapRects) {
+      const p = toPx(r.x, r.z);
+      if (r.kind === 'site') {
+        ctx.fillStyle = 'rgba(245, 190, 55, 0.25)';
+        ctx.fillRect(p.px - (r.w * sx) / 2, p.py - (r.d * sy) / 2, r.w * sx, r.d * sy);
+      } else {
+        ctx.fillStyle = 'rgba(236, 232, 225, 0.36)';
+        ctx.fillRect(p.px - (r.w * sx) / 2, p.py - (r.d * sy) / 2, r.w * sx, r.d * sy);
+      }
+    }
+
+    // Site A & B labels
+    ctx.font = '700 13px "Chakra Petch", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#f5be37';
+    const aPos = toPx(-18.5, -1);
+    const bPos = toPx(18.5, -1);
+    ctx.fillText('A', aPos.px, aPos.py);
+    ctx.fillText('B', bPos.px, bPos.py);
+
+    // Smokes on minimap
+    for (const sm of match.smokes) {
+      const sp = toPx(sm.x, sm.z);
+      ctx.fillStyle = 'rgba(130, 175, 195, 0.55)';
       ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.arc(sp.px, sp.py, sm.radius * sx, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Planted Spike pulse on minimap
+    if (match.spike.planted) {
+      const sp = toPx(match.spike.x, match.spike.z);
+      ctx.strokeStyle = '#ff4655';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sp.px, sp.py, 7, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    ctx.save();
-    ctx.translate(cx, cy);
-    // Rotate map so player facing (-Z at yaw=0) points straight UP
-    ctx.rotate(local.yaw);
-
-    // Rooftop footprints
-    ctx.fillStyle = 'rgba(217, 204, 184, 0.22)';
-    for (const r of arena.roofRects) {
-      const rx = (r.x - local.x) * scale;
-      const rz = (r.z - local.z) * scale;
-      ctx.fillRect(rx - (r.w * scale) / 2, rz - (r.d * scale) / 2, r.w * scale, r.d * scale);
-    }
-
-    // Node 09 circle
-    const nx = (0 - local.x) * scale;
-    const nz = (0 - local.z) * scale;
-    ctx.strokeStyle =
-      match.node.owner === 'ember'
-        ? '#e85a2a'
-        : match.node.owner === 'cobalt'
-          ? '#2f7cf6'
-          : '#f5b731';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(nx, nz, arena.nodeRadius * scale, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Combatants
+    // All alive combatants (teammates teal, enemies crimson!)
     for (const c of combatants) {
-      if (!c.alive || c.id === local.id) continue;
-      const dx = (c.x - local.x) * scale;
-      const dz = (c.z - local.z) * scale;
-      const d = Math.hypot(dx, dz);
-      const maxR = 64;
-      const px = d > maxR ? (dx / d) * maxR : dx;
-      const py = d > maxR ? (dz / d) * maxR : dz;
-      ctx.fillStyle = c.team === 'ember' ? '#ff6a3d' : '#4a98ff';
-      ctx.beginPath();
-      ctx.arc(px, py, c.team === local.team ? 3.5 : 4.2, 0, Math.PI * 2);
-      ctx.fill();
+      if (!c.alive) continue;
+      const p = toPx(c.x, c.z);
+      if (c.id === local.id) {
+        // Player view cone + white arrow
+        ctx.save();
+        ctx.translate(p.px, p.py);
+        ctx.rotate(-c.yaw);
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(-9, -18);
+        ctx.lineTo(9, -18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else {
+        const isEnemy = c.team !== local.team;
+        ctx.fillStyle = isEnemy ? '#ff4655' : '#2fd4c6';
+        ctx.beginPath();
+        ctx.arc(p.px, p.py, isEnemy ? 4.3 : 3.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
-    ctx.restore();
-
-    // Local player arrow at center pointing UP
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - 6);
-    ctx.lineTo(cx - 4.5, cy + 5);
-    ctx.lineTo(cx + 4.5, cy + 5);
-    ctx.closePath();
-    ctx.fill();
   }
 }

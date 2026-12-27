@@ -4,7 +4,7 @@
   "assets": [
     {
       "key": "operative",
-      "role": "3D Rigged Operative (SKIRR — 62 bones, idle/walk/run)",
+      "role": "3D Rigged Agent (SKIRR — 62 bones, idle/walk/run)",
       "morphicModel": "Morphic GPT Image 2 → Tripo H3.5 → Auto-Rig",
       "morphicAssetId": "01a2b5c4-a247-7044-a5dd-5d8abba7dfae",
       "path": "./assets/models/operative_rigged.glb",
@@ -12,23 +12,39 @@
     },
     {
       "key": "weapon",
-      "role": "3D Pulse SMG (RIPRAP)",
+      "role": "3D Assault Rifle / SMG (VANDAL-9 / RIPRAP)",
       "morphicModel": "Morphic Meshy 7.5 (Text to 3D)",
       "morphicAssetId": "01a2b5be-3122-763e-a93c-b22b3814d237",
       "path": "./assets/models/riprap_smg.glb",
       "kind": "glb"
     },
     {
+      "key": "operator",
+      "role": "3D Heavy Sniper (OPERATOR-X)",
+      "morphicModel": "Morphic Meshy 7.5 (Text to 3D)",
+      "morphicAssetId": "01a2b5d1-af55-7374-9015-110ef05a109b",
+      "path": "./assets/models/operator_sniper.glb",
+      "kind": "glb"
+    },
+    {
       "key": "beacon",
-      "role": "3D Capture Beacon (Node 09)",
+      "role": "3D Spike Device (Node 09 Beacon)",
       "morphicModel": "Morphic Meshy 7.5 (Text to 3D)",
       "morphicAssetId": "01a2b5bd-f704-7376-b8e2-bc08f672942b",
       "path": "./assets/models/node09_beacon.glb",
       "kind": "glb"
     },
     {
+      "key": "radianite",
+      "role": "3D Radianite Energy Crate",
+      "morphicModel": "Morphic Meshy 7.5 (Text to 3D)",
+      "morphicAssetId": "01a2b5d2-1096-71e1-a19a-939cbbe99f78",
+      "path": "./assets/models/radianite_crate.glb",
+      "kind": "glb"
+    },
+    {
       "key": "cover",
-      "role": "3D Rooftop HVAC Cover Barricade",
+      "role": "3D Tactical HVAC Cover Barricade",
       "morphicModel": "Morphic Meshy 7.5 (Text to 3D)",
       "morphicAssetId": "01a2b5be-547e-7421-be86-c91606c4a37d",
       "path": "./assets/models/cover_barricade.glb",
@@ -36,7 +52,7 @@
     },
     {
       "key": "plaza_texture",
-      "role": "Mediterranean Sandstone Plaza Texture",
+      "role": "Ascent Sandstone Courtyard Texture",
       "morphicModel": "Morphic GPT Image 2",
       "morphicAssetId": "01a2b5bd-094c-742f-9e0c-43dc1a6a3c3e",
       "path": "./assets/textures/plaza_stone.jpg",
@@ -44,7 +60,7 @@
     },
     {
       "key": "wall_texture",
-      "role": "Weathered Terracotta Stucco Texture",
+      "role": "Mediterranean Terracotta Stucco Texture",
       "morphicModel": "Morphic GPT Image 2",
       "morphicAssetId": "01a2b5bd-149a-7403-ae7e-e6c248896424",
       "path": "./assets/textures/terracotta_wall.jpg",
@@ -52,7 +68,7 @@
     },
     {
       "key": "portrait_ember",
-      "role": "Team Ember HUD Portrait (SKIRR)",
+      "role": "Attacker Agent Portrait (SKIRR)",
       "morphicModel": "Morphic GPT Image 2",
       "morphicAssetId": "01a2b5bd-1ac0-73f1-89be-ecfbd7772e14",
       "path": "./assets/portraits/skirr.jpg",
@@ -60,7 +76,7 @@
     },
     {
       "key": "portrait_cobalt",
-      "role": "Team Cobalt HUD Portrait (OSSIA)",
+      "role": "Defender Agent Portrait (OSSIA)",
       "morphicModel": "Morphic GPT Image 2",
       "morphicAssetId": "01a2b5bd-1e13-7003-a1de-25078efaad14",
       "path": "./assets/portraits/ossia.jpg",
@@ -68,7 +84,7 @@
     },
     {
       "key": "sfx_gunshot",
-      "role": "Pulse Carbine Gunshot SFX",
+      "role": "Tactical Rifle Gunshot SFX",
       "morphicModel": "Morphic Audio SFX",
       "morphicAssetId": "01a2b5bc-7eb4-7373-b722-fb7e7b97e37c",
       "path": "./assets/audio/gunshot.mp3",

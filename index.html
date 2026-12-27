@@ -6,11 +6,11 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <title>SKYRIDGE // Node 09 — 3v3 & 1v1 Arena Shooter (Powered by Morphic)</title>
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314191f'/%3E%3Cpolygon points='32,8 54,48 32,38 10,48' fill='%23e85a2a'/%3E%3C/svg%3E" />
-    <meta
-      name="description"
-      content="Real-time 3v3 & 1v1 rooftop multiplayer arena shooter built with Morphic 3D models, auto-rigged characters, textures & SFX."
+    <title>VALOR // MORPHIC — 3v3 & 1v1 Tactical Shooter (Ascent Site)</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%230f1923'/%3E%3Cpolygon points='12,14 28,14 38,44 30,52 12,14' fill='%23ff4655'/%3E%3Cpolygon points='52,14 38,14 33,28 41,38 52,14' fill='%23ece8e1'/%3E%3C/svg%3E"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -23,38 +23,37 @@
     <div id="game-root">
       <canvas id="game-canvas"></canvas>
 
-      <!-- LOBBY OVERLAY (Floats cleanly over live 3D Mediterranean rooftops) -->
+      <!-- LOBBY OVERLAY -->
       <section id="lobby-overlay" class="lobby-overlay">
         <div class="lobby-panel">
           <div class="lobby-brand">
             <div class="morphic-badge">
               <span class="badge-dot"></span>
-              <span>Built with Morphic 3D &amp; Audio</span>
+              <span>Powered by Morphic 3D · Auto-Rig · Audio</span>
             </div>
             <h1 class="lobby-title">SKYRIDGE</h1>
-            <p class="lobby-sub">Node 09 · Rooftop Capture Arena</p>
+            <p class="lobby-sub">Ascent 3-Lane Tactical Shooter · Spike &amp; Elimination</p>
           </div>
 
           <div class="lobby-form">
             <div class="field-row">
-              <label for="player-name">Callsign</label>
+              <label for="player-name">Agent Callsign</label>
               <input id="player-name" type="text" maxlength="14" value="SKIRR" autocomplete="off" />
             </div>
 
             <div class="field-row">
               <label>Match format</label>
               <div class="seg-group" id="mode-selector">
-                <button type="button" class="seg-btn active" data-mode="3v3">3v3 Squad</button>
+                <button type="button" class="seg-btn active" data-mode="3v3">3v3 Spike</button>
                 <button type="button" class="seg-btn" data-mode="1v1">1v1 Duel</button>
               </div>
             </div>
 
             <div class="field-row">
-              <label>Squad</label>
+              <label>Side</label>
               <div class="seg-group" id="team-selector">
-                <button type="button" class="seg-btn active" data-team="auto">Auto</button>
-                <button type="button" class="seg-btn team-ember" data-team="ember">Ember</button>
-                <button type="button" class="seg-btn team-cobalt" data-team="cobalt">Cobalt</button>
+                <button type="button" class="seg-btn active" data-team="ember">Attackers</button>
+                <button type="button" class="seg-btn team-cobalt" data-team="cobalt">Defenders</button>
               </div>
             </div>
 
@@ -62,49 +61,45 @@
               <label for="room-code">Multiplayer room</label>
               <div class="room-input-wrap">
                 <input id="room-code" type="text" maxlength="10" autocomplete="off" />
-                <button type="button" id="copy-link-btn" class="ghost-btn" title="Copy room invite link">
-                  Copy link
-                </button>
+                <button type="button" id="copy-link-btn" class="ghost-btn">Copy invite</button>
               </div>
             </div>
 
             <div class="net-status-row">
               <span id="net-dot" class="net-dot connecting"></span>
-              <span id="net-status-text">Connecting to live room...</span>
-              <span id="peer-count-pill" class="peer-pill">1 online · bots fill rest</span>
+              <span id="net-status-text">Connecting room...</span>
+              <span id="peer-count-pill" class="peer-pill">1 online · bots ready</span>
             </div>
 
-            <button type="button" id="deploy-btn" class="deploy-btn">
-              Deploy to Node 09
-            </button>
+            <button type="button" id="deploy-btn" class="deploy-btn">PLAY MATCH</button>
 
             <div class="controls-strip">
               <span><strong>WASD</strong> Move</span>
-              <span><strong>Space</strong> Wing-Jets</span>
-              <span><strong>Shift</strong> Dash</span>
-              <span><strong>Click</strong> Fire</span>
-              <span><strong>R</strong> Reload</span>
+              <span><strong>LMB / RMB</strong> Fire / ADS</span>
+              <span><strong>1·2·3</strong> Vandal / SMG / Op</span>
+              <span><strong>E</strong> Dash</span>
+              <span><strong>Q</strong> Updraft</span>
+              <span><strong>C</strong> Smoke</span>
+              <span><strong>F</strong> Spike</span>
             </div>
           </div>
 
           <div class="lobby-footer">
             <button type="button" id="open-assets-btn" class="assets-trigger">
-              Inspect Morphic assets (<span id="asset-load-status">loading...</span>)
+              Morphic assets (<span id="asset-load-status">loading...</span>)
             </button>
-            <button type="button" id="toggle-music-btn" class="sound-trigger" aria-label="Toggle music">
-              Sound: On
-            </button>
+            <button type="button" id="toggle-music-btn" class="sound-trigger">Sound: On</button>
           </div>
         </div>
       </section>
 
-      <!-- MORPHIC ASSET CREDITS MODAL -->
+      <!-- MORPHIC ASSET INSPECTOR -->
       <aside id="assets-modal" class="assets-modal hidden">
         <div class="assets-card">
           <div class="assets-card-head">
             <div>
               <h2>Morphic Asset Pipeline</h2>
-              <p>Every 3D model, texture, portrait, and sound loaded live in this match.</p>
+              <p>Real 3D GLBs, rigged agent, textures, portraits &amp; audio generated in Morphic.</p>
             </div>
             <button type="button" id="close-assets-btn" class="close-btn">Close</button>
           </div>
@@ -112,15 +107,22 @@
         </div>
       </aside>
 
-      <!-- IN-GAME TACTICAL HUD -->
+      <!-- IN-GAME VALORANT HUD -->
       <div id="hud-layer" class="hud-layer hidden">
-        <!-- Top-left circular radar -->
-        <div class="radar-wrap">
-          <canvas id="radar-canvas" width="144" height="144"></canvas>
-          <div id="radar-dist" class="radar-dist">NODE 09 · 24M</div>
+        <!-- Operator Sniper Scope Overlay -->
+        <div id="sniper-scope" class="sniper-scope hidden">
+          <div class="scope-h"></div>
+          <div class="scope-v"></div>
+          <div class="scope-dot"></div>
         </div>
 
-        <!-- Top-center match scoreboard & Node 09 status -->
+        <!-- Top-Left Tactical Minimap -->
+        <div class="radar-wrap">
+          <canvas id="radar-canvas" width="164" height="164"></canvas>
+          <div id="zone-callout" class="radar-dist">MID COURTYARD</div>
+        </div>
+
+        <!-- Top-Center Valorant Round & Spike Header -->
         <div class="top-match-bar">
           <div class="team-score ember">
             <div class="pips" id="ember-pips"></div>
@@ -128,13 +130,8 @@
           </div>
 
           <div class="center-clock-wrap">
-            <div class="match-clock" id="match-clock">03:00</div>
-            <div class="node-bar-wrap">
-              <div class="node-label" id="node-state-label">NODE 09 · NEUTRAL</div>
-              <div class="node-track">
-                <div class="node-fill" id="node-fill"></div>
-              </div>
-            </div>
+            <div class="match-clock" id="match-clock">01:30</div>
+            <div class="round-sub" id="round-phase-label">ROUND 1 · LIVE</div>
           </div>
 
           <div class="team-score cobalt">
@@ -143,17 +140,20 @@
           </div>
         </div>
 
-        <!-- Top-right room & menu quick actions -->
+        <!-- Top-right room & menu -->
         <div class="top-right-actions">
-          <span class="hud-room-tag" id="hud-room-tag">ROOM · NODE09</span>
+          <span class="hud-room-tag" id="hud-room-tag">ROOM · VAL</span>
           <button type="button" id="hud-copy-btn" class="hud-mini-btn">Invite</button>
           <button type="button" id="hud-menu-btn" class="hud-mini-btn">Menu</button>
         </div>
 
-        <!-- Right-side Killfeed -->
+        <!-- Killfeed -->
         <div id="killfeed" class="killfeed"></div>
 
-        <!-- Center dynamic crosshair & hit feedback -->
+        <!-- Floating Damage Popups Layer -->
+        <div id="damage-numbers" class="damage-numbers"></div>
+
+        <!-- Dynamic Tactical Crosshair -->
         <div id="crosshair" class="crosshair">
           <span class="ch-tick ch-t"></span>
           <span class="ch-tick ch-b"></span>
@@ -163,27 +163,40 @@
           <div id="hitmarker" class="hitmarker"></div>
         </div>
 
-        <!-- Directional damage arc & screen vignette -->
-        <div id="damage-vignette" class="damage-vignette"></div>
+        <!-- Spike Plant / Defuse Prompt & Progress -->
+        <div id="spike-prompt" class="spike-prompt hidden">
+          <div id="spike-prompt-text">Hold [F] to Plant Spike</div>
+          <div class="spike-bar-track"><div id="spike-bar-fill" class="spike-bar-fill"></div></div>
+        </div>
+
+        <!-- Round / Event Banner -->
         <div id="event-banner" class="event-banner"></div>
 
-        <!-- Respawn overlay -->
+        <!-- Valorant Kill Emblem Banner (Bottom-Center above Abilities) -->
+        <div id="kill-emblem" class="kill-emblem hidden">
+          <div class="ke-badge" id="ke-count">1K</div>
+          <div class="ke-text" id="ke-label">ELIMINATION</div>
+        </div>
+
+        <div id="damage-vignette" class="damage-vignette"></div>
+
+        <!-- Spectator / Dead Overlay until next round -->
         <div id="respawn-overlay" class="respawn-overlay hidden">
           <div class="respawn-card">
-            <div class="respawn-title" id="respawn-killer">Eliminated</div>
-            <div class="respawn-timer" id="respawn-countdown">Redeploying in 3.0s</div>
+            <div class="respawn-title" id="respawn-killer">ELIMINATED</div>
+            <div class="respawn-timer" id="respawn-countdown">Next round starts when site resolves</div>
           </div>
         </div>
 
-        <!-- Bottom-left Hero Portrait & Health -->
+        <!-- Bottom-Left Agent Portrait & HP/Armor -->
         <div class="bottom-left-hud">
-          <div class="portrait-frame" id="hud-portrait-frame">
-            <img id="hud-portrait" alt="Operative portrait" />
+          <div class="portrait-frame">
+            <img id="hud-portrait" alt="Agent portrait" />
           </div>
           <div class="vitals-block">
             <div class="vitals-top">
-              <span class="hp-big" id="hud-hp">120</span>
-              <span class="shield-val" id="hud-shield">+40</span>
+              <span class="armor-badge" id="hud-shield">50</span>
+              <span class="hp-big" id="hud-hp">100</span>
               <span class="callsign-tag" id="hud-callsign">SKIRR</span>
             </div>
             <div class="hp-bar-track">
@@ -193,69 +206,78 @@
           </div>
         </div>
 
-        <!-- Bottom-right Mobility & Weapon -->
-        <div class="bottom-right-hud">
-          <div class="ability-cluster">
-            <div class="ability-box">
-              <div class="ability-head">
-                <span>Wing-Jets</span>
-                <span class="key-cap">SPACE</span>
-              </div>
-              <div class="meter-track"><div class="meter-fill jet" id="hud-jet-bar"></div></div>
-            </div>
-            <div class="ability-box">
-              <div class="ability-head">
-                <span>Vector Dash</span>
-                <span class="key-cap">SHIFT</span>
-              </div>
-              <div class="meter-track"><div class="meter-fill dash" id="hud-dash-bar"></div></div>
-            </div>
-          </div>
+        <!-- Bottom-Center Valorant Ability Dock -->
+        <div class="ability-dock">
+          <button type="button" class="ab-slot" id="ab-smoke">
+            <span class="ab-key">C</span>
+            <span class="ab-name">SMOKE</span>
+            <span class="ab-cd" id="cd-smoke">2</span>
+          </button>
+          <button type="button" class="ab-slot" id="ab-updraft">
+            <span class="ab-key">Q</span>
+            <span class="ab-name">UPDRAFT</span>
+            <span class="ab-cd" id="cd-updraft">RDY</span>
+          </button>
+          <button type="button" class="ab-slot" id="ab-dash">
+            <span class="ab-key">E</span>
+            <span class="ab-name">DASH</span>
+            <span class="ab-cd" id="cd-dash">RDY</span>
+          </button>
+        </div>
 
+        <!-- Bottom-Right Weapon Selector & Ammo -->
+        <div class="bottom-right-hud">
+          <div class="weapon-switcher" id="weapon-switcher">
+            <button type="button" class="wpn-chip active" data-wpn="vandal"><span>1</span> Vandal</button>
+            <button type="button" class="wpn-chip" data-wpn="spectre"><span>2</span> SMG</button>
+            <button type="button" class="wpn-chip" data-wpn="operator"><span>3</span> Operator</button>
+          </div>
           <div class="weapon-cluster">
-            <div class="weapon-name">RIPRAP SMG</div>
+            <div class="weapon-name" id="hud-weapon-name">VANDAL-9</div>
             <div class="ammo-readout">
-              <span id="hud-ammo" class="ammo-cur">36</span>
+              <span id="hud-ammo" class="ammo-cur">25</span>
               <span class="ammo-sep">/</span>
-              <span id="hud-ammo-max" class="ammo-max">36</span>
+              <span id="hud-ammo-max" class="ammo-max">25</span>
             </div>
             <div id="reload-hint" class="reload-hint hidden">Reloading...</div>
           </div>
         </div>
 
-        <!-- Pointer lock resume prompt (Desktop) -->
+        <!-- Pointer lock resume prompt -->
         <div id="resume-prompt" class="resume-prompt hidden">
           <button type="button" id="resume-lock-btn" class="resume-btn">Click to Lock Aim &amp; Play</button>
-          <p>Press Esc anytime for menu or to copy invite link</p>
+          <p>Press 1/2/3 to switch weapons · E Dash · Q Updraft · C Smoke · F Plant/Defuse</p>
         </div>
 
-        <!-- Mobile / Touch Dual-Stick Controls -->
+        <!-- Mobile Dual-Stick Controls -->
         <div id="touch-controls" class="touch-controls hidden">
           <div id="touch-move-zone" class="touch-move-zone">
-            <div id="touch-stick-base" class="touch-stick-base">
+            <div class="touch-stick-base">
               <div id="touch-stick-knob" class="touch-stick-knob"></div>
             </div>
           </div>
           <div id="touch-look-zone" class="touch-look-zone"></div>
           <div class="touch-action-pad">
             <button type="button" id="touch-fire-btn" class="touch-btn fire">FIRE</button>
-            <button type="button" id="touch-jet-btn" class="touch-btn jet">JET</button>
+            <button type="button" id="touch-ads-btn" class="touch-btn ads">ADS</button>
             <button type="button" id="touch-dash-btn" class="touch-btn dash">DASH</button>
+            <button type="button" id="touch-smoke-btn" class="touch-btn smoke">SMK</button>
+            <button type="button" id="touch-spike-btn" class="touch-btn spike hidden">SPIKE</button>
             <button type="button" id="touch-reload-btn" class="touch-btn reload">R</button>
           </div>
         </div>
       </div>
 
-      <!-- MATCH END OVERLAY -->
+      <!-- MATCH VICTORY OVERLAY -->
       <section id="victory-overlay" class="victory-overlay hidden">
         <div class="victory-card">
-          <div id="victory-kicker" class="victory-kicker">Match complete</div>
-          <h2 id="victory-title" class="victory-title">EMBER VICTORY</h2>
-          <div id="victory-scoreline" class="victory-scoreline">100 — 64</div>
+          <div class="victory-kicker">Match complete</div>
+          <h2 id="victory-title" class="victory-title">VICTORY</h2>
+          <div id="victory-scoreline" class="victory-scoreline">5 — 2</div>
           <div id="victory-scoreboard" class="victory-scoreboard"></div>
           <div class="victory-actions">
             <button type="button" id="rematch-btn" class="deploy-btn">Play Rematch</button>
-            <button type="button" id="back-lobby-btn" class="ghost-btn">Back to Lobby</button>
+            <button type="button" id="back-lobby-btn" class="ghost-btn">Lobby</button>
           </div>
         </div>
       </section>

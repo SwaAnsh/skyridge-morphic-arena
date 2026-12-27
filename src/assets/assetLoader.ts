@@ -6,8 +6,10 @@ export interface LoadedMorphicAssets {
   manifest: MorphicAssetEntry[];
   operativeGltf: GLTF | null;
   weaponGltf: GLTF | null;
+  operatorGltf: GLTF | null;
   beaconGltf: GLTF | null;
   coverGltf: GLTF | null;
+  radianiteGltf: GLTF | null;
   plazaTexture: THREE.Texture | null;
   wallTexture: THREE.Texture | null;
   portraitEmberUrl: string;
@@ -19,7 +21,7 @@ export interface LoadedMorphicAssets {
 const DEFAULT_MANIFEST: MorphicAssetEntry[] = [
   {
     key: 'operative',
-    role: '3D Rigged Operative (SKIRR)',
+    role: '3D Rigged Agent (SKIRR — 62 bones)',
     morphicModel: 'Morphic GPT Image 2 → Tripo H3.5 → Auto-Rig',
     morphicAssetId: '01a2b5c4-a247-7044-a5dd-5d8abba7dfae',
     path: './assets/models/operative_rigged.glb',
@@ -28,7 +30,7 @@ const DEFAULT_MANIFEST: MorphicAssetEntry[] = [
   },
   {
     key: 'weapon',
-    role: '3D Pulse SMG (RIPRAP)',
+    role: '3D Assault Rifle / SMG (VANDAL / RIPRAP)',
     morphicModel: 'Morphic Meshy 7.5 (Text to 3D)',
     morphicAssetId: '01a2b5be-3122-763e-a93c-b22b3814d237',
     path: './assets/models/riprap_smg.glb',
@@ -36,8 +38,17 @@ const DEFAULT_MANIFEST: MorphicAssetEntry[] = [
     status: 'pending',
   },
   {
+    key: 'operator',
+    role: '3D Heavy Sniper (OPERATOR-X)',
+    morphicModel: 'Morphic Meshy 7.5 (Text to 3D)',
+    morphicAssetId: '01a2b5d1-af55-7374-9015-110ef05a109b',
+    path: './assets/models/operator_sniper.glb',
+    kind: 'glb',
+    status: 'pending',
+  },
+  {
     key: 'beacon',
-    role: '3D Capture Beacon (Node 09)',
+    role: '3D Spike / Site Beacon',
     morphicModel: 'Morphic Meshy 7.5 (Text to 3D)',
     morphicAssetId: '01a2b5bd-f704-7376-b8e2-bc08f672942b',
     path: './assets/models/node09_beacon.glb',
@@ -45,8 +56,17 @@ const DEFAULT_MANIFEST: MorphicAssetEntry[] = [
     status: 'pending',
   },
   {
+    key: 'radianite',
+    role: '3D Radianite Energy Crate',
+    morphicModel: 'Morphic Meshy 7.5 (Text to 3D)',
+    morphicAssetId: '01a2b5d2-1096-71e1-a19a-939cbbe99f78',
+    path: './assets/models/radianite_crate.glb',
+    kind: 'glb',
+    status: 'pending',
+  },
+  {
     key: 'cover',
-    role: '3D Rooftop HVAC Cover Barricade',
+    role: '3D Tactical HVAC Cover Barricade',
     morphicModel: 'Morphic Meshy 7.5 (Text to 3D)',
     morphicAssetId: '01a2b5be-547e-7421-be86-c91606c4a37d',
     path: './assets/models/cover_barricade.glb',
@@ -55,7 +75,7 @@ const DEFAULT_MANIFEST: MorphicAssetEntry[] = [
   },
   {
     key: 'plaza_texture',
-    role: 'Mediterranean Sandstone Plaza Texture',
+    role: 'Ascent Sandstone Courtyard Texture',
     morphicModel: 'Morphic GPT Image 2',
     morphicAssetId: '01a2b5bd-094c-742f-9e0c-43dc1a6a3c3e',
     path: './assets/textures/plaza_stone.jpg',
@@ -64,7 +84,7 @@ const DEFAULT_MANIFEST: MorphicAssetEntry[] = [
   },
   {
     key: 'wall_texture',
-    role: 'Weathered Terracotta Stucco Texture',
+    role: 'Mediterranean Terracotta Stucco Texture',
     morphicModel: 'Morphic GPT Image 2',
     morphicAssetId: '01a2b5bd-149a-7403-ae7e-e6c248896424',
     path: './assets/textures/terracotta_wall.jpg',
@@ -73,7 +93,7 @@ const DEFAULT_MANIFEST: MorphicAssetEntry[] = [
   },
   {
     key: 'portrait_ember',
-    role: 'Team Ember HUD Portrait (SKIRR)',
+    role: 'Attacker Agent Portrait (SKIRR)',
     morphicModel: 'Morphic GPT Image 2',
     morphicAssetId: '01a2b5bd-1ac0-73f1-89be-ecfbd7772e14',
     path: './assets/portraits/skirr.jpg',
@@ -82,7 +102,7 @@ const DEFAULT_MANIFEST: MorphicAssetEntry[] = [
   },
   {
     key: 'portrait_cobalt',
-    role: 'Team Cobalt HUD Portrait (OSSIA)',
+    role: 'Defender Agent Portrait (OSSIA)',
     morphicModel: 'Morphic GPT Image 2',
     morphicAssetId: '01a2b5bd-1e13-7003-a1de-25078efaad14',
     path: './assets/portraits/ossia.jpg',
@@ -91,7 +111,7 @@ const DEFAULT_MANIFEST: MorphicAssetEntry[] = [
   },
   {
     key: 'sfx_gunshot',
-    role: 'Pulse Carbine Gunshot SFX',
+    role: 'Tactical Rifle Gunshot SFX',
     morphicModel: 'Morphic Audio SFX',
     morphicAssetId: '01a2b5bc-7eb4-7373-b722-fb7e7b97e37c',
     path: './assets/audio/gunshot.mp3',
@@ -100,7 +120,7 @@ const DEFAULT_MANIFEST: MorphicAssetEntry[] = [
   },
   {
     key: 'bgm_arena',
-    role: 'Tactical Arena Music Loop',
+    role: 'Tactical Lobby & Arena Music',
     morphicModel: 'Morphic Audio Music',
     morphicAssetId: '01a2b5bd-3987-736f-9b12-cf1d6d96045c',
     path: './assets/audio/arena_bgm.mp3',
@@ -110,12 +130,11 @@ const DEFAULT_MANIFEST: MorphicAssetEntry[] = [
 ];
 
 function makeFallbackPortraitSvg(team: 'ember' | 'cobalt'): string {
-  const accent = team === 'ember' ? '#e85a2a' : '#2f7cf6';
-  const visor = team === 'ember' ? '#ffb84d' : '#6be3ff';
+  const accent = team === 'ember' ? '#ff4655' : '#2fd4c6';
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-    <rect width="120" height="120" fill="#18202a"/>
-    <circle cx="60" cy="48" r="26" fill="#2c3540" stroke="${accent}" stroke-width="4"/>
-    <rect x="40" y="38" width="40" height="14" rx="7" fill="${visor}"/>
+    <rect width="120" height="120" fill="#131922"/>
+    <circle cx="60" cy="48" r="25" fill="#252e3a" stroke="${accent}" stroke-width="4"/>
+    <rect x="40" y="38" width="40" height="14" rx="6" fill="${accent}"/>
     <path d="M22 118 C24 84 96 84 98 118 Z" fill="${accent}"/>
   </svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
@@ -147,7 +166,7 @@ export async function loadMorphicAssets(
       }
     }
   } catch {
-    // Use default manifest paths
+    // Use defaults
   }
 
   const gltfLoader = new GLTFLoader();
@@ -157,8 +176,10 @@ export async function loadMorphicAssets(
     manifest,
     operativeGltf: null,
     weaponGltf: null,
+    operatorGltf: null,
     beaconGltf: null,
     coverGltf: null,
+    radianiteGltf: null,
     plazaTexture: null,
     wallTexture: null,
     portraitEmberUrl: makeFallbackPortraitSvg('ember'),
@@ -190,8 +211,10 @@ export async function loadMorphicAssets(
           });
           if (entry.key === 'operative') result.operativeGltf = gltf;
           else if (entry.key === 'weapon') result.weaponGltf = gltf;
+          else if (entry.key === 'operator') result.operatorGltf = gltf;
           else if (entry.key === 'beacon') result.beaconGltf = gltf;
           else if (entry.key === 'cover') result.coverGltf = gltf;
+          else if (entry.key === 'radianite') result.radianiteGltf = gltf;
           entry.status = 'loaded';
         } else if (entry.kind === 'texture') {
           const tex = await texLoader.loadAsync(entry.path);

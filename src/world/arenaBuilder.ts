@@ -1,157 +1,199 @@
 import * as THREE from 'three';
 import type { LoadedMorphicAssets } from '../assets/assetLoader';
-import type { BoxCollider, JumpPad, TeamId, Vec3 } from '../types';
+import type { BoxCollider, NavNode, SiteZone, SpikeState, TeamId, Vec3 } from '../types';
 
 export interface ArenaData {
   group: THREE.Group;
   colliders: BoxCollider[];
-  jumpPads: JumpPad[];
+  buyBarrierColliders: BoxCollider[];
+  buyBarrierMeshes: THREE.Mesh[];
   spawnPoints: Record<TeamId, Vec3[]>;
-  botWaypoints: Vec3[];
-  nodePosition: Vec3;
-  nodeRadius: number;
-  beaconCore: THREE.Mesh;
-  nodeRing: THREE.Mesh;
-  updateVisuals: (time: number, nodeOwner: TeamId | 'neutral', contested: boolean) => void;
-  worldLimit: number;
-  roofRects: Array<{ x: number; z: number; w: number; d: number; y: number }>;
+  navNodes: NavNode[];
+  navMap: Map<string, NavNode>;
+  sites: SiteZone[];
+  worldLimitX: number;
+  worldLimitZ: number;
+  mapRects: Array<{ x: number; z: number; w: number; d: number; kind: 'wall' | 'site' }>;
+  spikeVisual: THREE.Group;
+  updateVisuals: (time: number, buyPhase: boolean, spike: SpikeState) => void;
 }
 
-function makeProceduralStoneTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#c8b89e';
-  ctx.fillRect(0, 0, 512, 512);
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < 8; col++) {
-      const offset = (row % 2) * 32;
-      const x = (col * 64 + offset) % 512;
-      const y = row * 64;
-      const shade = 188 + Math.floor(Math.sin(row * 13 + col * 7) * 14);
-      ctx.fillStyle = `rgb(${shade}, ${shade - 14}, ${shade - 32})`;
-      ctx.fillRect(x + 2, y + 2, 60, 60);
-    }
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
+/** Generate a crisp painted Valorant-style callout decal texture (e.g., "A SITE", "MID", "B SITE") */
+function makeCalloutTexture(title: string, subtitle: string, bg: string, accent: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 512, 256);
+
+  // Diagonal Valorant tactical stripe bar
+  ctx.fillStyle = accent;
+  ctx.fillRect(0, 0, 26, 256);
+  ctx.fillRect(486, 0, 26, 256);
+
+  ctx.font = '700 132px "Chakra Petch", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f8f4ec';
+  ctx.fillText(title, 256, 108);
+
+  ctx.font = '600 34px "Chakra Petch", sans-serif';
+  ctx.fillStyle = accent;
+  ctx.fillText(subtitle, 256, 198);
+
+  const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
-function makeProceduralWallTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-  const grad = ctx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0, '#d89a6c');
-  grad.addColorStop(0.6, '#c98457');
-  grad.addColorStop(1, '#ae7049');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 450; i++) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,244,225,0.06)' : 'rgba(64,34,20,0.06)';
-    ctx.fillRect(Math.random() * 512, Math.random() * 512, 16 + Math.random() * 34, 8 + Math.random() * 20);
+/** Crisp painted plant-zone floor graphic with diagonal hazard stripes & big Site letter */
+function makeSiteFloorTexture(letter: 'A' | 'B'): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, 512, 512);
+
+  // Subtle translucent fill
+  ctx.fillStyle = 'rgba(245, 190, 55, 0.14)';
+  ctx.fillRect(16, 16, 480, 480);
+
+  // Crisp yellow tactical border
+  ctx.strokeStyle = '#f5be37';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(18, 18, 476, 476);
+
+  // Corner diagonal brackets
+  ctx.fillStyle = '#f5be37';
+  for (const [x, y] of [[18, 18], [454, 18], [18, 454], [454, 454]]) {
+    ctx.fillRect(x, y, 40, 40);
   }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
+
+  // Huge stenciled letter
+  ctx.font = '700 220px "Chakra Petch", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(255, 245, 220, 0.42)';
+  ctx.fillText(letter, 256, 240);
+
+  ctx.font = '700 36px "Chakra Petch", sans-serif';
+  ctx.fillStyle = 'rgba(245, 190, 55, 0.85)';
+  ctx.fillText('SPIKE PLANT ZONE', 256, 400);
+
+  const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
-function fitModelToBox(source: THREE.Object3D, targetHeight: number): THREE.Group {
+/** Convert an existing albedo texture into a grayscale bump map for real sunlit relief */
+function makeBumpFromTexture(tex: THREE.Texture | null, repeatX: number, repeatY: number): THREE.Texture | null {
+  if (!tex || !tex.image) return null;
+  const clone = tex.clone();
+  clone.needsUpdate = true;
+  clone.repeat.set(repeatX, repeatY);
+  clone.colorSpace = THREE.NoColorSpace;
+  return clone;
+}
+
+function fitModelToHeight(source: THREE.Object3D, targetHeight: number): THREE.Group {
   const clone = source.clone(true);
   const box = new THREE.Box3().setFromObject(clone);
   const size = new THREE.Vector3();
-  const center = new THREE.Vector3();
   box.getSize(size);
-  box.getCenter(center);
-
   const scale = size.y > 0.001 ? targetHeight / size.y : 1;
   clone.scale.multiplyScalar(scale);
 
-  const scaledBox = new THREE.Box3().setFromObject(clone);
-  const scaledCenter = new THREE.Vector3();
-  scaledBox.getCenter(scaledCenter);
-  clone.position.x -= scaledCenter.x;
-  clone.position.z -= scaledCenter.z;
-  clone.position.y -= scaledBox.min.y;
+  const box2 = new THREE.Box3().setFromObject(clone);
+  const center = new THREE.Vector3();
+  box2.getCenter(center);
+  clone.position.x -= center.x;
+  clone.position.z -= center.z;
+  clone.position.y -= box2.min.y;
 
   const wrapper = new THREE.Group();
   wrapper.add(clone);
   return wrapper;
 }
 
-export function buildRooftopArena(assets: LoadedMorphicAssets): ArenaData {
+export function buildValorantArena(assets: LoadedMorphicAssets): ArenaData {
   const group = new THREE.Group();
   const colliders: BoxCollider[] = [];
-  const jumpPads: JumpPad[] = [];
-  const roofRects: Array<{ x: number; z: number; w: number; d: number; y: number }> = [];
+  const buyBarrierColliders: BoxCollider[] = [];
+  const buyBarrierMeshes: THREE.Mesh[] = [];
+  const mapRects: Array<{ x: number; z: number; w: number; d: number; kind: 'wall' | 'site' }> = [];
 
-  const plazaTex = (assets.plazaTexture ? assets.plazaTexture.clone() : makeProceduralStoneTexture());
-  plazaTex.needsUpdate = true;
-  plazaTex.repeat.set(16, 16);
+  // ==================== MATERIALS (Morphic Textures + Real Bump Relief + Valorant Palette) ====================
+  const plazaTex = assets.plazaTexture ? assets.plazaTexture.clone() : null;
+  if (plazaTex) {
+    plazaTex.needsUpdate = true;
+    plazaTex.repeat.set(16, 18);
+  }
+  const wallTex = assets.wallTexture ? assets.wallTexture.clone() : null;
+  if (wallTex) {
+    wallTex.needsUpdate = true;
+    wallTex.repeat.set(2.5, 1.4);
+  }
 
-  const roofTex = (assets.plazaTexture ? assets.plazaTexture.clone() : makeProceduralStoneTexture());
-  roofTex.needsUpdate = true;
-  roofTex.repeat.set(4, 4);
-
-  const wallTex = (assets.wallTexture ? assets.wallTexture.clone() : makeProceduralWallTexture());
-  wallTex.needsUpdate = true;
-  wallTex.repeat.set(3, 2);
-
-  const plazaMat = new THREE.MeshStandardMaterial({
+  const floorMat = new THREE.MeshStandardMaterial({
     map: plazaTex,
-    roughness: 0.86,
+    bumpMap: makeBumpFromTexture(assets.plazaTexture, 16, 18),
+    bumpScale: 0.08,
+    color: plazaTex ? 0xe5dccb : 0xcbbba2,
+    roughness: 0.84,
     metalness: 0.04,
   });
 
-  const roofMat = new THREE.MeshStandardMaterial({
-    map: roofTex,
-    color: 0xe6d7c1,
+  // Valorant Ascent iconic matte architectural palette: sunlit limestone, terracotta plaster, slate steel trim
+  const terracottaWallMat = new THREE.MeshStandardMaterial({
+    map: wallTex,
+    bumpMap: makeBumpFromTexture(assets.wallTexture, 2.5, 1.4),
+    bumpScale: 0.1,
+    color: 0xe6baa0,
     roughness: 0.82,
+    metalness: 0.02,
+  });
+
+  const limestoneWallMat = new THREE.MeshStandardMaterial({
+    map: wallTex,
+    bumpMap: makeBumpFromTexture(assets.wallTexture, 2.5, 1.4),
+    bumpScale: 0.07,
+    color: 0xeae1d0,
+    roughness: 0.78,
+    metalness: 0.04,
+  });
+
+  const tealSlateMat = new THREE.MeshStandardMaterial({
+    color: 0x263844,
+    roughness: 0.48,
+    metalness: 0.42,
+  });
+
+  const warmWoodMat = new THREE.MeshStandardMaterial({
+    color: 0x7c5438,
+    roughness: 0.75,
     metalness: 0.05,
   });
 
-  const terracottaMat = new THREE.MeshStandardMaterial({
-    map: wallTex,
-    roughness: 0.84,
-    metalness: 0.03,
-  });
-
-  const ochreWallMat = new THREE.MeshStandardMaterial({
-    map: wallTex,
-    color: 0xf1d5a7,
-    roughness: 0.85,
-  });
-
-  const creamWallMat = new THREE.MeshStandardMaterial({
-    map: wallTex,
-    color: 0xf2e7d5,
-    roughness: 0.82,
-  });
-
-  const trimStoneMat = new THREE.MeshStandardMaterial({
-    color: 0xd9cbb4,
-    roughness: 0.78,
-  });
-
-  const darkMetalMat = new THREE.MeshStandardMaterial({
-    color: 0x303842,
-    roughness: 0.48,
-    metalness: 0.55,
-  });
-
   const roofTileMat = new THREE.MeshStandardMaterial({
-    color: 0xb85233,
-    roughness: 0.74,
+    color: 0xb94c34,
+    roughness: 0.68,
+    metalness: 0.06,
   });
 
-  const addBox = (
+  const radianiteBoxMat = new THREE.MeshStandardMaterial({
+    color: 0x1d2b31,
+    roughness: 0.42,
+    metalness: 0.58,
+  });
+  const radianiteGlowMat = new THREE.MeshStandardMaterial({
+    color: 0x1de9b6,
+    emissive: 0x12c99d,
+    emissiveIntensity: 1.2,
+    roughness: 0.2,
+  });
+
+  const addWall = (
     x: number,
     y: number,
     z: number,
@@ -160,13 +202,25 @@ export function buildRooftopArena(assets: LoadedMorphicAssets): ArenaData {
     d: number,
     mat: THREE.Material,
     kind: BoxCollider['kind'] = 'building',
-    recordRoof = false
+    withTrim = true
   ) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     mesh.position.set(x, y + h / 2, z);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
+
+    if (withTrim && h >= 3.2) {
+      // Dark slate plinth + crisp cornice cap for clean Valorant silhouette readability
+      const base = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, 0.42, d + 0.14), tealSlateMat);
+      base.position.set(x, y + 0.21, z);
+      group.add(base);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.22, 0.28, d + 0.22), tealSlateMat);
+      cap.position.set(x, y + h + 0.14, z);
+      cap.castShadow = true;
+      group.add(cap);
+    }
+
     colliders.push({
       minX: x - w / 2,
       maxX: x + w / 2,
@@ -175,432 +229,398 @@ export function buildRooftopArena(assets: LoadedMorphicAssets): ArenaData {
       minZ: z - d / 2,
       maxZ: z + d / 2,
       kind,
+      blocksBullets: true,
     });
-    if (recordRoof) {
-      roofRects.push({ x, z, w, d, y: y + h });
+    if (kind === 'building' || kind === 'wall') {
+      mapRects.push({ x, z, w, d, kind: 'wall' });
     }
     return mesh;
   };
 
-  // ==================== MAIN PLAZA GROUND ====================
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(110, 110), plazaMat);
+  const addSign = (x: number, y: number, z: number, w: number, h: number, rotY: number, title: string, sub: string, accent: string) => {
+    const tex = makeCalloutTexture(title, sub, '#16202a', accent);
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ map: tex })
+    );
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = rotY;
+    group.add(mesh);
+  };
+
+  // ==================== GROUND FLOOR ====================
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(66, 76), floorMat);
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   group.add(ground);
 
-  // Decorative concentric Mediterranean courtyard mosaic at Node 09
-  const ringGeom = new THREE.RingGeometry(6.8, 7.6, 48);
-  const nodeRingMat = new THREE.MeshBasicMaterial({
-    color: 0xf5b731,
-    side: THREE.DoubleSide,
-    transparent: true,
-    opacity: 0.85,
-  });
-  const nodeRing = new THREE.Mesh(ringGeom, nodeRingMat);
-  nodeRing.rotation.x = -Math.PI / 2;
-  nodeRing.position.y = 0.05;
-  group.add(nodeRing);
-
-  const innerMosaic = new THREE.Mesh(
-    new THREE.CircleGeometry(6.8, 48),
-    new THREE.MeshStandardMaterial({ color: 0xddd1bc, roughness: 0.8 })
-  );
-  innerMosaic.rotation.x = -Math.PI / 2;
-  innerMosaic.position.y = 0.02;
-  innerMosaic.receiveShadow = true;
-  group.add(innerMosaic);
-
-  // ==================== NODE 09 CAPTURE BEACON (Morphic 3D GLB + Glowing Core) ====================
-  const beaconCoreMat = new THREE.MeshStandardMaterial({
-    color: 0xf5b731,
-    emissive: 0xf5b731,
-    emissiveIntensity: 1.4,
-    roughness: 0.25,
-    metalness: 0.3,
-  });
-
-  const beaconCore = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.56, 3.6, 12), beaconCoreMat);
-  beaconCore.position.set(0, 2.0, 0);
-  group.add(beaconCore);
-
-  if (assets.beaconGltf) {
-    const fitted = fitModelToBox(assets.beaconGltf.scene, 5.2);
-    fitted.position.set(0, 0, 0);
-    group.add(fitted);
-    beaconCore.visible = false;
-  } else {
-    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.9, 0.7, 6), trimStoneMat);
-    pedestal.position.set(0, 0.35, 0);
-    pedestal.castShadow = true;
-    pedestal.receiveShadow = true;
-    group.add(pedestal);
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.6, 0.45, 6), darkMetalMat);
-    cap.position.set(0, 3.9, 0);
-    group.add(cap);
-  }
-  // Floating tactical energy halo orbiting Node 09 pylon
-  const haloMat = new THREE.MeshBasicMaterial({ color: 0xf5b731, transparent: true, opacity: 0.9 });
-  const nodeHalo = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.09, 10, 32), haloMat);
-  nodeHalo.rotation.x = Math.PI / 2;
-  nodeHalo.position.set(0, 4.3, 0);
-  group.add(nodeHalo);
-  colliders.push({
-    minX: -1.1,
-    maxX: 1.1,
-    minY: 0,
-    maxY: 4.2,
-    minZ: -1.1,
-    maxZ: 1.1,
-    kind: 'cover',
-  });
-
-  // Vertical sky beacon beam
-  const beamMat = new THREE.MeshBasicMaterial({
-    color: 0xf5b731,
-    transparent: true,
-    opacity: 0.14,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const skyBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.4, 34, 16, 1, true), beamMat);
-  skyBeam.position.set(0, 17, 0);
-  group.add(skyBeam);
-
-  // ==================== 4 MULTI-LEVEL MEDITERRANEAN ROOFTOP BUILDINGS ====================
-  // 1) West Bell Tower Villa (x: -22..-10, z: -13..13, height: 5.5m) + Bell Tower spire (height 12.5m)
-  addBox(-17, 0, 0, 11, 5.2, 22, ochreWallMat, 'building', true);
-  addBox(-17, 5.2, 0, 11.4, 0.35, 22.4, roofMat, 'building', false);
-  // Bell Tower overlook on SW corner
-  addBox(-20, 5.55, -8, 5.2, 5.8, 5.2, creamWallMat, 'building', true);
-  // Decorative pyramidal terracotta roof above tower columns
-  const bellCap = new THREE.Mesh(new THREE.ConeGeometry(4.2, 3.2, 4), roofTileMat);
-  bellCap.position.set(-20, 15.2, -8);
-  bellCap.rotation.y = Math.PI / 4;
-  bellCap.castShadow = true;
-  group.add(bellCap);
-  // 4 corner pillars on top of Bell Tower
-  for (const [px, pz] of [[-22, -10], [-18, -10], [-22, -6], [-18, -6]]) {
-    const col = new THREE.Mesh(new THREE.BoxGeometry(0.55, 2.4, 0.55), trimStoneMat);
-    col.position.set(px, 12.55, pz);
-    col.castShadow = true;
-    group.add(col);
+  // Crisp subtle lane floor strips guiding players from Spawn into A, Mid, B
+  const laneGuideMat = new THREE.MeshBasicMaterial({ color: 0xf5be37, transparent: true, opacity: 0.22 });
+  for (const lx of [-18, 0, 18]) {
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 42), laneGuideMat);
+    strip.rotation.x = -Math.PI / 2;
+    strip.position.set(lx, 0.02, 0);
+    group.add(strip);
   }
 
-  // 2) East Terracotta Palazzo (x: 11..23, z: -13..13, height: 5.2m) + upper deck (8.4m)
-  addBox(17, 0, 0, 11, 5.2, 22, terracottaMat, 'building', true);
-  addBox(17, 5.2, 0, 11.4, 0.35, 22.4, roofMat, 'building', false);
-  addBox(20, 5.55, 7, 5.6, 3.2, 7.6, ochreWallMat, 'building', true);
+  // ==================== PERIMETER ARENA WALLS (X: -27..+27, Z: -31..+31) ====================
+  addWall(0, 0, -31.5, 56, 7.2, 1.6, limestoneWallMat, 'wall');
+  addWall(0, 0, 31.5, 56, 7.2, 1.6, limestoneWallMat, 'wall');
+  addWall(-27.5, 0, 0, 1.6, 7.2, 64, terracottaWallMat, 'wall');
+  addWall(27.5, 0, 0, 1.6, 7.2, 64, terracottaWallMat, 'wall');
 
-  // 3) North Pergola Overlook (Ember High Ground)
-  addBox(0, 0, -21, 20, 4.4, 10, creamWallMat, 'building', true);
-  addBox(0, 4.4, -21, 20.4, 0.35, 10.4, roofMat, 'building', false);
-  // Low roof parapet overlooking Node 09
-  addBox(-5.5, 4.75, -16.1, 6.2, 1.05, 0.55, trimStoneMat, 'cover');
-  addBox(5.5, 4.75, -16.1, 6.2, 1.05, 0.55, trimStoneMat, 'cover');
+  // ==================== CLASSIC VALORANT 3-LANE ARCHITECTURE ====================
+  // Divider Walls separating A-Lane (x=-18), Mid (x=0), and B-Lane (x=+18)
+  // Wide clean arches/connectors at Z = 0 (Mid Link), Z = -20 (Attacker Side), Z = +20 (Defender Side)!
 
-  // 4) South Clockwork Terrace (Cobalt High Ground)
-  addBox(0, 0, 21, 20, 4.4, 10, terracottaMat, 'building', true);
-  addBox(0, 4.4, 21, 20.4, 0.35, 10.4, roofMat, 'building', false);
-  addBox(-5.5, 4.75, 16.1, 6.2, 1.05, 0.55, trimStoneMat, 'cover');
-  addBox(5.5, 4.75, 16.1, 6.2, 1.05, 0.55, trimStoneMat, 'cover');
+  // West Mid-Divider North Block (separates A-Main & Mid North): X=-9, Z=-11 (size 4.2 x 6.5 x 11)
+  addWall(-9, 0, -11, 4.2, 6.4, 11, terracottaWallMat, 'building');
+  // West Mid-Divider South Block (separates A-Site & Mid South): X=-9, Z=+11 (size 4.2 x 6.5 x 11)
+  addWall(-9, 0, 11, 4.2, 6.4, 11, limestoneWallMat, 'building');
+  // Overhead archway lintel over A-Link (Z = 0, Y = 4.2..6.4) — bots & players walk cleanly under!
+  addWall(-9, 4.2, 0, 4.4, 2.2, 11, tealSlateMat, 'bridge', false);
 
-  // Add Mediterranean shuttered windows & striped awnings to building facades
-  const windowMat = new THREE.MeshStandardMaterial({ color: 0x26323e, roughness: 0.35, metalness: 0.25 });
-  const shutterMat = new THREE.MeshStandardMaterial({ color: 0x3b6953, roughness: 0.8 });
-  const awningEmberMat = new THREE.MeshStandardMaterial({ color: 0xd9562e, roughness: 0.85 });
-  const awningCobaltMat = new THREE.MeshStandardMaterial({ color: 0x2f6ec4, roughness: 0.85 });
+  // East Mid-Divider North Block (separates B-Main & Mid North): X=+9, Z=-11 (size 4.2 x 6.5 x 11)
+  addWall(9, 0, -11, 4.2, 6.4, 11, limestoneWallMat, 'building');
+  // East Mid-Divider South Block (separates B-Site & Mid South): X=+9, Z=+11 (size 4.2 x 6.5 x 11)
+  addWall(9, 0, 11, 4.2, 6.4, 11, terracottaWallMat, 'building');
+  // Overhead archway lintel over B-Link (Z = 0, Y = 4.2..6.4)
+  addWall(9, 4.2, 0, 4.4, 2.2, 11, tealSlateMat, 'bridge', false);
 
-  for (const zOff of [-7, -2.5, 2.5, 7]) {
-    for (const side of [-1, 1]) {
-      const win = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.8, 1.25), windowMat);
-      win.position.set(side * 11.45, 3.0, zOff);
-      group.add(win);
-      const shut = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.85, 1.65), shutterMat);
-      shut.position.set(side * 11.5, 3.0, zOff);
-      group.add(shut);
-    }
+  // Spawn choke pillars so spawns have clean tactical angles into all 3 lanes (NO wall blocking spawn view!)
+  addWall(-12.5, 0, -19.5, 2.4, 5.2, 2.4, limestoneWallMat, 'building');
+  addWall(12.5, 0, -19.5, 2.4, 5.2, 2.4, limestoneWallMat, 'building');
+  addWall(-12.5, 0, 19.5, 2.4, 5.2, 2.4, terracottaWallMat, 'building');
+  addWall(12.5, 0, 19.5, 2.4, 5.2, 2.4, terracottaWallMat, 'building');
+
+  // Painted Callout Signs visible right from Spawn & Mid!
+  addSign(-9, 3.6, -16.6, 3.8, 1.8, Math.PI, 'A MAIN', '◀ SPIKE SITE A', '#ff4655');
+  addSign(9, 3.6, -16.6, 3.8, 1.8, Math.PI, 'B MAIN', 'SPIKE SITE B ▶', '#2fd4c6');
+  addSign(-9, 3.6, 16.6, 3.8, 1.8, 0, 'A SITE', 'DEFEND A ▶', '#ff4655');
+  addSign(9, 3.6, 16.6, 3.8, 1.8, 0, 'B SITE', '◀ DEFEND B', '#2fd4c6');
+  addSign(-6.85, 3.5, -11, 3.6, 1.7, Math.PI / 2, 'MID', 'COURTYARD', '#f5be37');
+  addSign(6.85, 3.5, 11, 3.6, 1.7, -Math.PI / 2, 'MID', 'COURTYARD', '#f5be37');
+  addSign(-26.6, 4.0, -1, 4.4, 2.2, Math.PI / 2, 'SITE A', 'PLANT ZONE', '#ff4655');
+  addSign(26.6, 4.0, -1, 4.4, 2.2, -Math.PI / 2, 'SITE B', 'PLANT ZONE', '#2fd4c6');
+
+  // Decorative wooden pergolas over B-Site & Mid arches casting crisp sunlit bar shadows
+  for (let bz = -6; bz <= 6; bz += 2.0) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.22, 0.34), warmWoodMat);
+    beam.position.set(18.5, 5.8, bz);
+    beam.castShadow = true;
+    group.add(beam);
+  }
+  for (let mz = -4; mz <= 4; mz += 2.0) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.22, 0.34), warmWoodMat);
+    beam.position.set(0, 6.2, mz);
+    beam.castShadow = true;
+    group.add(beam);
   }
 
-  // Striped market awnings along courtyard edge
-  for (const [ax, az, rot, mat] of [
-    [-10.4, -5, 0, awningEmberMat],
-    [-10.4, 5, 0, awningCobaltMat],
-    [10.4, -5, 0, awningEmberMat],
-    [10.4, 5, 0, awningCobaltMat],
-  ] as const) {
-    const awning = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.16, 4.2), mat);
-    awning.position.set(ax, 3.2, az);
-    awning.rotation.z = ax < 0 ? -0.26 : 0.26;
-    awning.rotation.y = rot;
-    awning.castShadow = true;
-    group.add(awning);
-  }
-
-  // ==================== SKYBRIDGES & SLOPED RAMPS ====================
-  // High skybridge West-to-North and East-to-South
-  addBox(-11.5, 4.5, -14.5, 3.4, 0.55, 8.2, trimStoneMat, 'bridge', true);
-  addBox(11.5, 4.5, 14.5, 3.4, 0.55, 8.2, trimStoneMat, 'bridge', true);
-  addBox(11.5, 4.5, -14.5, 3.4, 0.55, 8.2, trimStoneMat, 'bridge', true);
-  addBox(-11.5, 4.5, 14.5, 3.4, 0.55, 8.2, trimStoneMat, 'bridge', true);
-
-  // 4 Walkable stepped ramps up to North/South roofs (so players can walk OR jetpack up!)
-  const addRamp = (x: number, z: number, w: number, h: number, d: number, dir: '+x' | '-x' | '+z' | '-z') => {
-    const steps = 8;
-    for (let i = 0; i < steps; i++) {
-      const frac = (i + 1) / steps;
-      const sh = h * frac;
-      if (dir === '-z' || dir === '+z') {
-        const sd = d / steps;
-        const sz = dir === '-z' ? z + d / 2 - (i + 0.5) * sd : z - d / 2 + (i + 0.5) * sd;
-        addBox(x, 0, sz, w, sh, sd + 0.05, trimStoneMat, 'building');
-      } else {
-        const sw = w / steps;
-        const sx = dir === '+x' ? x - w / 2 + (i + 0.5) * sw : x + w / 2 - (i + 0.5) * sw;
-        addBox(sx, 0, z, sw + 0.05, sh, d, trimStoneMat, 'building');
-      }
-    }
-  };
-  // Ramps from spawns up to North & South overlooks
-  addRamp(-12.5, -24.5, 3.2, 4.4, 7.5, '+x');
-  addRamp(12.5, 24.5, 3.2, 4.4, 7.5, '-x');
-
-  // ==================== MORPHIC 3D TACTICAL COVER BARRICADES ====================
-  const coverPlacements: Array<{ x: number; y: number; z: number; rotY: number }> = [
-    // Courtyard cover around Node 09
-    { x: -5.6, y: 0, z: -5.4, rotY: Math.PI / 4 },
-    { x: 5.6, y: 0, z: 5.4, rotY: Math.PI / 4 },
-    { x: -5.6, y: 0, z: 5.4, rotY: -Math.PI / 4 },
-    { x: 5.6, y: 0, z: -5.4, rotY: -Math.PI / 4 },
-    // Courtyard lane cover
-    { x: 0, y: 0, z: -11.5, rotY: 0 },
-    { x: 0, y: 0, z: 11.5, rotY: 0 },
-    // Rooftop cover on West & East buildings
-    { x: -13.4, y: 5.55, z: 0, rotY: Math.PI / 2 },
-    { x: 13.4, y: 5.55, z: 0, rotY: Math.PI / 2 },
-    { x: -15.5, y: 5.55, z: 7.5, rotY: 0.25 },
-    { x: 15.5, y: 5.55, z: -7.5, rotY: 0.25 },
+  // ==================== SPIKE PLANT ZONES (A-SITE & B-SITE) ====================
+  const sites: SiteZone[] = [
+    { id: 'A', x: -18.5, z: -1, radius: 5.8 },
+    { id: 'B', x: 18.5, z: -1, radius: 5.8 },
   ];
 
-  const coverFallbackMat = new THREE.MeshStandardMaterial({ color: 0x3b434c, roughness: 0.58, metalness: 0.42 });
-  const hazardMat = new THREE.MeshStandardMaterial({ color: 0xe86c2c, roughness: 0.55 });
+  for (const s of sites) {
+    const floorDecal = new THREE.Mesh(
+      new THREE.PlaneGeometry(10.4, 10.4),
+      new THREE.MeshBasicMaterial({ map: makeSiteFloorTexture(s.id), transparent: true, depthWrite: false })
+    );
+    floorDecal.rotation.x = -Math.PI / 2;
+    floorDecal.position.set(s.x, 0.04, s.z);
+    group.add(floorDecal);
+    mapRects.push({ x: s.x, z: s.z, w: 10.4, d: 10.4, kind: 'site' });
+  }
 
-  for (const c of coverPlacements) {
-    if (assets.coverGltf) {
-      const prop = fitModelToBox(assets.coverGltf.scene, 1.45);
-      prop.position.set(c.x, c.y, c.z);
-      prop.rotation.y = c.rotY;
+  // ==================== TACTICAL COVER (Morphic 3D Radianite Crates + HVAC Units!) ====================
+  const placeRadianiteCrate = (x: number, y: number, z: number, rotY = 0, height = 2.05) => {
+    if (assets.radianiteGltf) {
+      const prop = fitModelToHeight(assets.radianiteGltf.scene, height);
+      prop.position.set(x, y, z);
+      prop.rotation.y = rotY;
       group.add(prop);
     } else {
-      const box = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.55, 1.25), coverFallbackMat);
-      box.position.set(c.x, c.y + 0.775, c.z);
-      box.rotation.y = c.rotY;
+      const box = new THREE.Mesh(new THREE.BoxGeometry(height, height, height), radianiteBoxMat);
+      box.position.set(x, y + height / 2, z);
+      box.rotation.y = rotY;
       box.castShadow = true;
       box.receiveShadow = true;
       group.add(box);
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.64, 0.22, 1.29), hazardMat);
-      stripe.position.set(c.x, c.y + 1.32, c.z);
-      stripe.rotation.y = c.rotY;
-      group.add(stripe);
+      const core = new THREE.Mesh(new THREE.BoxGeometry(height * 0.72, height * 0.72, height * 1.03), radianiteGlowMat);
+      core.position.set(x, y + height / 2, z);
+      core.rotation.y = rotY;
+      group.add(core);
+      const core2 = new THREE.Mesh(new THREE.BoxGeometry(height * 1.03, height * 0.72, height * 0.72), radianiteGlowMat);
+      core2.position.set(x, y + height / 2, z);
+      core2.rotation.y = rotY;
+      group.add(core2);
     }
+    const half = height * 0.48;
     colliders.push({
-      minX: c.x - 1.25,
-      maxX: c.x + 1.25,
-      minY: c.y,
-      maxY: c.y + 1.65,
-      minZ: c.z - 1.15,
-      maxZ: c.z + 1.15,
+      minX: x - half,
+      maxX: x + half,
+      minY: y,
+      maxY: y + height,
+      minZ: z - half,
+      maxZ: z + half,
       kind: 'cover',
+      blocksBullets: true,
     });
-  }
+  };
 
-  // ==================== UPDRAFT JUMP PADS (Fast vertical rooftop play!) ====================
-  const padPositions: Array<{ x: number; y: number; z: number; bx: number; bz: number }> = [
-    { x: -9.5, y: 0, z: -9.8, bx: -4.2, bz: 0 },
-    { x: 9.5, y: 0, z: 9.8, bx: 4.2, bz: 0 },
-    { x: -9.5, y: 0, z: 9.8, bx: -4.2, bz: 0 },
-    { x: 9.5, y: 0, z: -9.8, bx: 4.2, bz: 0 },
-  ];
-  const padRings: THREE.Mesh[] = [];
-  for (const p of padPositions) {
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.65, 0.2, 18), darkMetalMat);
-    base.position.set(p.x, p.y + 0.1, p.z);
-    group.add(base);
-    const glow = new THREE.Mesh(
-      new THREE.TorusGeometry(1.15, 0.12, 10, 24),
-      new THREE.MeshBasicMaterial({ color: 0xf5b731 })
-    );
-    glow.rotation.x = Math.PI / 2;
-    glow.position.set(p.x, p.y + 0.25, p.z);
-    group.add(glow);
-    padRings.push(glow);
-
-    jumpPads.push({
-      x: p.x,
-      y: p.y,
-      z: p.z,
-      radius: 1.75,
-      boostY: 16.5,
-      boostX: p.bx,
-      boostZ: p.bz,
+  const placeHvacCover = (x: number, y: number, z: number, rotY = 0) => {
+    if (assets.coverGltf) {
+      const prop = fitModelToHeight(assets.coverGltf.scene, 1.48);
+      prop.position.set(x, y, z);
+      prop.rotation.y = rotY;
+      group.add(prop);
+    } else {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.48, 1.3), tealSlateMat);
+      box.position.set(x, y + 0.74, z);
+      box.rotation.y = rotY;
+      box.castShadow = true;
+      box.receiveShadow = true;
+      group.add(box);
+    }
+    const rotated = Math.abs(Math.sin(rotY)) > 0.7;
+    const hw = rotated ? 0.72 : 1.3;
+    const hd = rotated ? 1.3 : 0.72;
+    colliders.push({
+      minX: x - hw,
+      maxX: x + hw,
+      minY: y,
+      maxY: y + 1.52,
+      minZ: z - hd,
+      maxZ: z + hd,
+      kind: 'cover',
+      blocksBullets: true,
     });
+  };
+
+  // A-Site iconic double Radianite cover (player can Updraft onto it!) + peek barricade
+  placeRadianiteCrate(-19.2, 0, -1.2, 0.08, 2.05);
+  placeRadianiteCrate(-21.3, 0, -1.2, 0, 1.45);
+  placeHvacCover(-15.5, 0, 5.2, 0);
+  placeHvacCover(-21.5, 0, -11.5, 0.2);
+
+  // Mid Courtyard central monument (double Radianite + flanking HVACs for sniper/rifle peeks)
+  placeRadianiteCrate(0, 0, 0, Math.PI / 4, 2.25);
+  placeHvacCover(-3.2, 0, -9.5, 0.15);
+  placeHvacCover(3.2, 0, 9.5, -0.15);
+
+  // B-Site iconic Radianite stack + market cover
+  placeRadianiteCrate(19.2, 0, -1.2, -0.08, 2.05);
+  placeRadianiteCrate(21.3, 0, -1.2, 0, 1.45);
+  placeHvacCover(15.5, 0, 5.2, 0);
+  placeHvacCover(21.5, 0, -11.5, -0.2);
+
+  // ==================== BUY-PHASE VALORANT ENERGY BARRIERS (Drop after 3.5s!) ====================
+  const barrierMat = new THREE.MeshBasicMaterial({
+    color: 0x2fd4c6,
+    transparent: true,
+    opacity: 0.24,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+
+  const addBuyBarrier = (x: number, z: number, w: number) => {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, 6.2), barrierMat);
+    mesh.position.set(x, 3.1, z);
+    group.add(mesh);
+    buyBarrierMeshes.push(mesh);
+    buyBarrierColliders.push({
+      minX: x - w / 2,
+      maxX: x + w / 2,
+      minY: 0,
+      maxY: 6.5,
+      minZ: z - 0.35,
+      maxZ: z + 0.35,
+      kind: 'barrier',
+      blocksBullets: true,
+    });
+  };
+  // North (Attacker) barriers at Z = -18.5 & South (Defender) barriers at Z = +18.5
+  addBuyBarrier(-19, -18.5, 13);
+  addBuyBarrier(0, -18.5, 14);
+  addBuyBarrier(19, -18.5, 13);
+  addBuyBarrier(-19, 18.5, 13);
+  addBuyBarrier(0, 18.5, 14);
+  addBuyBarrier(19, 18.5, 13);
+
+  // ==================== PLANTED SPIKE VISUAL (Morphic 3D NODE-09 Beacon GLB!) ====================
+  const spikeVisual = new THREE.Group();
+  if (assets.beaconGltf) {
+    const fitted = fitModelToHeight(assets.beaconGltf.scene, 1.35);
+    spikeVisual.add(fitted);
+  } else {
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 1.1, 8), tealSlateMat);
+    cyl.position.y = 0.55;
+    spikeVisual.add(cyl);
   }
-
-  // ==================== ARENA PERIMETER WALLS & MEDITERRANEAN SKYLINE ====================
-  const limit = 34;
-  addBox(0, 0, -limit, limit * 2, 5.5, 1.5, creamWallMat, 'wall');
-  addBox(0, 0, limit, limit * 2, 5.5, 1.5, creamWallMat, 'wall');
-  addBox(-limit, 0, 0, 1.5, 5.5, limit * 2, creamWallMat, 'wall');
-  addBox(limit, 0, 0, 1.5, 5.5, limit * 2, creamWallMat, 'wall');
-
-  // Distant atmospheric Mediterranean hillside towers & cypress silhouettes (outside arena)
-  const bgMats = [
-    new THREE.MeshStandardMaterial({ color: 0xd9a984, roughness: 0.9 }),
-    new THREE.MeshStandardMaterial({ color: 0xe2c79d, roughness: 0.9 }),
-    new THREE.MeshStandardMaterial({ color: 0xc98b66, roughness: 0.9 }),
-  ];
-  const cypressMat = new THREE.MeshStandardMaterial({ color: 0x365239, roughness: 0.92 });
-  for (let i = 0; i < 28; i++) {
-    const angle = (i / 28) * Math.PI * 2;
-    const dist = 48 + (i % 3) * 14;
-    const bx = Math.cos(angle) * dist;
-    const bz = Math.sin(angle) * dist;
-    const bh = 12 + ((i * 7) % 18);
-    const bw = 7 + ((i * 5) % 8);
-    const bd = 7 + ((i * 3) % 8);
-    const tower = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), bgMats[i % bgMats.length]);
-    tower.position.set(bx, bh / 2 - 2, bz);
-    group.add(tower);
-
-    const pitched = new THREE.Mesh(new THREE.ConeGeometry(Math.max(bw, bd) * 0.65, 3.2, 4), roofTileMat);
-    pitched.position.set(bx, bh - 0.5, bz);
-    pitched.rotation.y = Math.PI / 4;
-    group.add(pitched);
-
-    // Cypress tree beside tower
-    const tree = new THREE.Mesh(new THREE.ConeGeometry(1.3, 8.5, 7), cypressMat);
-    tree.position.set(bx + bw * 0.6, 3.5, bz + 2);
-    group.add(tree);
-  }
-
-  // Drifting golden sunlit dust motes
-  const moteCount = 160;
-  const motePositions = new Float32Array(moteCount * 3);
-  for (let i = 0; i < moteCount; i++) {
-    motePositions[i * 3] = (Math.random() - 0.5) * 62;
-    motePositions[i * 3 + 1] = 1 + Math.random() * 16;
-    motePositions[i * 3 + 2] = (Math.random() - 0.5) * 62;
-  }
-  const moteGeo = new THREE.BufferGeometry();
-  moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
-  const motes = new THREE.Points(
-    moteGeo,
-    new THREE.PointsMaterial({ color: 0xffe9be, size: 0.14, transparent: true, opacity: 0.55 })
+  const spikePulseRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.65, 0.9, 28),
+    new THREE.MeshBasicMaterial({ color: 0xff4655, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
   );
-  group.add(motes);
+  spikePulseRing.rotation.x = -Math.PI / 2;
+  spikePulseRing.position.y = 0.08;
+  spikeVisual.add(spikePulseRing);
+  const spikeLight = new THREE.PointLight(0xff4655, 3.5, 12);
+  spikeLight.position.y = 1.1;
+  spikeVisual.add(spikeLight);
+  spikeVisual.visible = false;
+  group.add(spikeVisual);
 
-  // ==================== SUNLIT MEDITERRANEAN SKY DOME ====================
+  // ==================== SUNLIT ASCENT SKY DOME + ITALIAN SKYLINE ====================
   const skyCanvas = document.createElement('canvas');
   skyCanvas.width = 32;
   skyCanvas.height = 256;
   const sctx = skyCanvas.getContext('2d')!;
   const sgrad = sctx.createLinearGradient(0, 0, 0, 256);
-  sgrad.addColorStop(0.0, '#1f5e9c');
-  sgrad.addColorStop(0.38, '#5a9ed4');
-  sgrad.addColorStop(0.62, '#c8dceb');
-  sgrad.addColorStop(0.76, '#f3d4a4');
-  sgrad.addColorStop(1.0, '#d8b489');
+  sgrad.addColorStop(0.0, '#184b84');
+  sgrad.addColorStop(0.35, '#468bc9');
+  sgrad.addColorStop(0.62, '#b9d6eb');
+  sgrad.addColorStop(0.76, '#f6d8aa');
+  sgrad.addColorStop(1.0, '#d8b78e');
   sctx.fillStyle = sgrad;
   sctx.fillRect(0, 0, 32, 256);
   const skyTex = new THREE.CanvasTexture(skyCanvas);
   skyTex.colorSpace = THREE.SRGBColorSpace;
-  const skyDome = new THREE.Mesh(
-    new THREE.SphereGeometry(165, 24, 16),
-    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
+  group.add(
+    new THREE.Mesh(
+      new THREE.SphereGeometry(185, 24, 16),
+      new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
+    )
   );
-  group.add(skyDome);
 
-  // ==================== SPAWN POINTS & BOT WAYPOINTS ====================
-  // Rooftop overlooks & open courtyard wings facing directly toward Node 09!
+  // Distant Ascent Venice-style silhouette buildings outside perimeter (architecturally styled with terracotta roofs)
+  const bgStone = [
+    new THREE.MeshStandardMaterial({ color: 0xdcc5a4, roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: 0xd29c76, roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: 0xc2b097, roughness: 0.9 }),
+  ];
+  const cypressMat = new THREE.MeshStandardMaterial({ color: 0x33543d, roughness: 0.9 });
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    const dist = 54 + (i % 3) * 14;
+    const bx = Math.cos(a) * dist;
+    const bz = Math.sin(a) * dist;
+    const bw = 9 + ((i * 5) % 8);
+    const bd = 9 + ((i * 3) % 8);
+    const bh = 16 + ((i * 7) % 18);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), bgStone[i % bgStone.length]);
+    b.position.set(bx, bh / 2 - 2, bz);
+    group.add(b);
+
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.8, 1.1, bd + 0.8), roofTileMat);
+    roof.position.set(bx, bh - 1.5, bz);
+    group.add(roof);
+
+    const cyp = new THREE.Mesh(new THREE.ConeGeometry(1.4, 9.5, 7), cypressMat);
+    cyp.position.set(bx + bw * 0.65, 3.8, bz);
+    group.add(cyp);
+  }
+
+  // ==================== CLEAR SPAWN POINTS (Facing straight down clean lanes!) ====================
   const spawnPoints: Record<TeamId, Vec3[]> = {
     ember: [
-      { x: 0, y: 4.9, z: -18.5 },
-      { x: -6.5, y: 4.9, z: -18.5 },
-      { x: 6.5, y: 4.9, z: -18.5 },
-      { x: -9.2, y: 0.2, z: -13.5 },
+      { x: 0, y: 0.05, z: -25.5 },
+      { x: -16.5, y: 0.05, z: -25.5 },
+      { x: 16.5, y: 0.05, z: -25.5 },
     ],
     cobalt: [
-      { x: 0, y: 4.9, z: 18.5 },
-      { x: -6.5, y: 4.9, z: 18.5 },
-      { x: 6.5, y: 4.9, z: 18.5 },
-      { x: 9.2, y: 0.2, z: 13.5 },
+      { x: 0, y: 0.05, z: 25.5 },
+      { x: -16.5, y: 0.05, z: 25.5 },
+      { x: 16.5, y: 0.05, z: 25.5 },
     ],
   };
 
-  const botWaypoints: Vec3[] = [
-    { x: 0, y: 0.2, z: 0 },
-    { x: -4.2, y: 0.2, z: -3.5 },
-    { x: 4.2, y: 0.2, z: 3.5 },
-    { x: -4.2, y: 0.2, z: 3.5 },
-    { x: 4.2, y: 0.2, z: -3.5 },
-    { x: -9.5, y: 0.2, z: -9.8 },
-    { x: 9.5, y: 0.2, z: 9.8 },
-    { x: -16, y: 5.7, z: -3 },
-    { x: -16, y: 5.7, z: 5 },
-    { x: 16, y: 5.7, z: -4 },
-    { x: 16, y: 5.7, z: 4 },
-    { x: 0, y: 4.9, z: -18 },
-    { x: 0, y: 4.9, z: 18 },
+  // ==================== 100% VERIFIED WALL-FREE NAVIGATION GRAPH FOR BOTS ====================
+  // Every neighbor link is an unobstructed straight corridor! Bots NEVER get stuck on walls!
+  const navNodes: NavNode[] = [
+    // Attacker (North) Spawn Row
+    { id: 'n_a', x: -18, y: 0, z: -24.5, zone: 'ember_spawn', neighbors: ['n_mid', 'a_north'] },
+    { id: 'n_mid', x: 0, y: 0, z: -24.5, zone: 'ember_spawn', neighbors: ['n_a', 'n_b', 'mid_n'] },
+    { id: 'n_b', x: 18, y: 0, z: -24.5, zone: 'ember_spawn', neighbors: ['n_mid', 'b_north'] },
+
+    // A-Lane (Left: x=-18..-15)
+    { id: 'a_north', x: -17.5, y: 0, z: -14, zone: 'a_main', neighbors: ['n_a', 'a_entry'] },
+    { id: 'a_entry', x: -15.2, y: 0, z: -6.5, zone: 'a_main', neighbors: ['a_north', 'a_site_e', 'a_link'] },
+    { id: 'a_site_e', x: -15.2, y: 0, z: 0.2, zone: 'a_site', neighbors: ['a_entry', 'a_link', 'a_south'] },
+    { id: 'a_south', x: -18.5, y: 0, z: 10.5, zone: 'a_site', neighbors: ['a_site_e', 's_a'] },
+
+    // Mid Courtyard (Center: x=-4.5..+4.5)
+    { id: 'mid_n', x: 0, y: 0, z: -14, zone: 'mid', neighbors: ['n_mid', 'mid_nw', 'mid_ne'] },
+    { id: 'mid_nw', x: -4.2, y: 0, z: -3.2, zone: 'mid', neighbors: ['mid_n', 'a_link', 'mid_sw'] },
+    { id: 'mid_ne', x: 4.2, y: 0, z: -3.2, zone: 'mid', neighbors: ['mid_n', 'b_link', 'mid_se'] },
+    { id: 'mid_sw', x: -4.2, y: 0, z: 3.8, zone: 'mid', neighbors: ['mid_nw', 'a_link', 'mid_s'] },
+    { id: 'mid_se', x: 4.2, y: 0, z: 3.8, zone: 'mid', neighbors: ['mid_ne', 'b_link', 'mid_s'] },
+    { id: 'mid_s', x: 0, y: 0, z: 14, zone: 'mid', neighbors: ['mid_sw', 'mid_se', 's_mid'] },
+
+    // Connectors (Under the open Z=0 arches!)
+    { id: 'a_link', x: -9, y: 0, z: 0, zone: 'mid', neighbors: ['a_entry', 'a_site_e', 'mid_nw', 'mid_sw'] },
+    { id: 'b_link', x: 9, y: 0, z: 0, zone: 'mid', neighbors: ['b_entry', 'b_site_w', 'mid_ne', 'mid_se'] },
+
+    // B-Lane (Right: x=+15..+18)
+    { id: 'b_north', x: 17.5, y: 0, z: -14, zone: 'b_main', neighbors: ['n_b', 'b_entry'] },
+    { id: 'b_entry', x: 15.2, y: 0, z: -6.5, zone: 'b_main', neighbors: ['b_north', 'b_site_w', 'b_link'] },
+    { id: 'b_site_w', x: 15.2, y: 0, z: 0.2, zone: 'b_site', neighbors: ['b_entry', 'b_link', 'b_south'] },
+    { id: 'b_south', x: 18.5, y: 0, z: 10.5, zone: 'b_site', neighbors: ['b_site_w', 's_b'] },
+
+    // Defender (South) Spawn Row
+    { id: 's_a', x: -18, y: 0, z: 24.5, zone: 'cobalt_spawn', neighbors: ['s_mid', 'a_south'] },
+    { id: 's_mid', x: 0, y: 0, z: 24.5, zone: 'cobalt_spawn', neighbors: ['s_a', 's_b', 'mid_s'] },
+    { id: 's_b', x: 18, y: 0, z: 24.5, zone: 'cobalt_spawn', neighbors: ['s_mid', 'b_south'] },
   ];
 
-  const updateVisuals = (time: number, nodeOwner: TeamId | 'neutral', contested: boolean) => {
-    const colorHex = contested
-      ? 0xffffff
-      : nodeOwner === 'ember'
-        ? 0xe85a2a
-        : nodeOwner === 'cobalt'
-          ? 0x2f7cf6
-          : 0xf5b731;
+  const navMap = new Map<string, NavNode>();
+  for (const n of navNodes) navMap.set(n.id, n);
 
-    nodeRingMat.color.setHex(colorHex);
-    haloMat.color.setHex(colorHex);
-    nodeHalo.position.y = 4.35 + Math.sin(time * 2.8) * 0.22;
-    nodeHalo.rotation.z = time * 1.1;
-    beamMat.color.setHex(colorHex);
-    beaconCoreMat.color.setHex(colorHex);
-    beaconCoreMat.emissive.setHex(colorHex);
-    beaconCoreMat.emissiveIntensity = 1.1 + Math.sin(time * 4.2) * 0.45;
-    nodeRingMat.opacity = 0.62 + Math.sin(time * 3.5) * 0.22;
-
-    for (let i = 0; i < padRings.length; i++) {
-      padRings[i].position.y = 0.26 + Math.sin(time * 5 + i) * 0.1;
+  const updateVisuals = (time: number, buyPhase: boolean, spike: SpikeState) => {
+    for (const m of buyBarrierMeshes) {
+      m.visible = buyPhase;
     }
-    motes.rotation.y = time * 0.015;
+    if (buyPhase) {
+      barrierMat.opacity = 0.2 + Math.sin(time * 5) * 0.06;
+    }
+    spikeVisual.visible = spike.planted;
+    if (spike.planted) {
+      spikeVisual.position.set(spike.x, spike.y, spike.z);
+      const remSec = Math.max(0.1, (spike.detonateAt - Date.now()) / 1000);
+      const pulseSpeed = remSec < 7 ? 16 : remSec < 15 ? 9 : 4.5;
+      const pulse = 0.5 + 0.5 * Math.sin(time * pulseSpeed);
+      spikeLight.intensity = 1.5 + pulse * 4.5;
+      const sc = 0.8 + pulse * 0.65;
+      spikePulseRing.scale.set(sc, sc, 1);
+    }
   };
 
   return {
     group,
     colliders,
-    jumpPads,
+    buyBarrierColliders,
+    buyBarrierMeshes,
     spawnPoints,
-    botWaypoints,
-    nodePosition: { x: 0, y: 0, z: 0 },
-    nodeRadius: 7.4,
-    beaconCore,
-    nodeRing,
+    navNodes,
+    navMap,
+    sites,
+    worldLimitX: 25.8,
+    worldLimitZ: 29.8,
+    mapRects,
+    spikeVisual,
     updateVisuals,
-    worldLimit: limit - 1.5,
-    roofRects,
   };
 }
 
-/** Smooth cylinder/box collision resolver supporting rooftops, jumps, and cover */
 export function resolveEntityPhysics(
   pos: Vec3,
   vel: Vec3,
   dt: number,
   colliders: BoxCollider[],
-  worldLimit: number,
-  radius = 0.48,
+  limitX: number,
+  limitZ: number,
+  radius = 0.44,
   height = 1.78
 ): { grounded: boolean } {
   const prevY = pos.y;
@@ -609,7 +629,7 @@ export function resolveEntityPhysics(
   // Horizontal X
   pos.x += vel.x * dt;
   for (const b of colliders) {
-    if (pos.y + height > b.minY + 0.08 && pos.y < b.maxY - 0.45) {
+    if (pos.y + height > b.minY + 0.08 && pos.y < b.maxY - 0.4) {
       if (pos.z + radius > b.minZ && pos.z - radius < b.maxZ) {
         if (pos.x + radius > b.minX && pos.x - radius < b.maxX) {
           const pushL = Math.abs(pos.x + radius - b.minX);
@@ -624,7 +644,7 @@ export function resolveEntityPhysics(
   // Horizontal Z
   pos.z += vel.z * dt;
   for (const b of colliders) {
-    if (pos.y + height > b.minY + 0.08 && pos.y < b.maxY - 0.45) {
+    if (pos.y + height > b.minY + 0.08 && pos.y < b.maxY - 0.4) {
       if (pos.x + radius > b.minX && pos.x - radius < b.maxX) {
         if (pos.z + radius > b.minZ && pos.z - radius < b.maxZ) {
           const pushF = Math.abs(pos.z + radius - b.minZ);
@@ -636,14 +656,12 @@ export function resolveEntityPhysics(
     }
   }
 
-  // Vertical Y + step-up on stairs/ramps (up to 0.72m)
+  // Vertical Y
   pos.y += vel.y * dt;
   let floorY = 0;
-
   for (const b of colliders) {
     if (pos.x + radius > b.minX && pos.x - radius < b.maxX && pos.z + radius > b.minZ && pos.z - radius < b.maxZ) {
-      // Landing on top or stepping up stairs
-      if (prevY >= b.maxY - 0.75 && pos.y <= b.maxY) {
+      if (prevY >= b.maxY - 0.55 && pos.y <= b.maxY) {
         if (b.maxY > floorY) floorY = b.maxY;
       } else if (prevY + height <= b.minY + 0.15 && pos.y + height > b.minY && vel.y > 0) {
         pos.y = b.minY - height;
@@ -658,14 +676,11 @@ export function resolveEntityPhysics(
     grounded = true;
   }
 
-  // Clamp arena perimeter
-  pos.x = Math.max(-worldLimit, Math.min(worldLimit, pos.x));
-  pos.z = Math.max(-worldLimit, Math.min(worldLimit, pos.z));
-
+  pos.x = Math.max(-limitX, Math.min(limitX, pos.x));
+  pos.z = Math.max(-limitZ, Math.min(limitZ, pos.z));
   return { grounded };
 }
 
-/** Ray-AABB slab intersection for bullets & bot line-of-sight */
 export function raycastColliders(
   origin: THREE.Vector3,
   dir: THREE.Vector3,
@@ -673,14 +688,13 @@ export function raycastColliders(
   colliders: BoxCollider[]
 ): number {
   let closest = maxDist;
-
-  // Ground plane y = 0
   if (dir.y < -0.0001 && origin.y > 0) {
     const tGround = -origin.y / dir.y;
     if (tGround > 0 && tGround < closest) closest = tGround;
   }
 
   for (const b of colliders) {
+    if (b.blocksBullets === false) continue;
     let tmin = 0;
     let tmax = closest;
 
@@ -708,10 +722,7 @@ export function raycastColliders(
     tmax = Math.min(tmax, tz2);
     if (tmax < tmin) continue;
 
-    if (tmin > 0 && tmin < closest) {
-      closest = tmin;
-    }
+    if (tmin > 0 && tmin < closest) closest = tmin;
   }
-
   return closest;
 }

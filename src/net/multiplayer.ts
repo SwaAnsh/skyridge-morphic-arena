@@ -10,6 +10,8 @@ import type {
   NetPresencePacket,
   NetRematchPacket,
   NetShootEvent,
+  NetSmokeEvent,
+  NetSpikeEvent,
   TeamId,
 } from '../types';
 
@@ -29,6 +31,8 @@ export interface MultiplayerCallbacks {
   onShoot: (ev: NetShootEvent) => void;
   onHit: (ev: NetHitEvent) => void;
   onKill: (ev: NetKillEvent) => void;
+  onSmoke: (ev: NetSmokeEvent) => void;
+  onSpike: (ev: NetSpikeEvent) => void;
   onRematch: (ev: NetRematchPacket) => void;
 }
 
@@ -40,7 +44,7 @@ const BROKERS = [
 export class MultiplayerClient {
   public readonly peerId: string;
   private client: MqttClient | null = null;
-  private roomCode = 'NODE09';
+  private roomCode = 'VAL100';
   private brokerIndex = 0;
   private peers = new Map<string, PeerInfo>();
   private callbacks: MultiplayerCallbacks;
@@ -49,6 +53,7 @@ export class MultiplayerClient {
   private localTeam: TeamId = 'ember';
   private localMode: GameMode = '3v3';
   private connected = false;
+  private lastHostSyncAt = 0;
 
   constructor(callbacks: MultiplayerCallbacks) {
     this.callbacks = callbacks;
@@ -57,10 +62,11 @@ export class MultiplayerClient {
 
   public connect(roomCode: string, name: string, team: TeamId, mode: GameMode) {
     this.disconnect();
-    this.roomCode = roomCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '') || 'NODE09';
+    this.roomCode = roomCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '') || 'VAL100';
     this.localName = name;
     this.localTeam = team;
     this.localMode = mode;
+    this.lastHostSyncAt = 0;
     this.peers.clear();
     this.peers.set(this.peerId, {
       peerId: this.peerId,
@@ -86,9 +92,15 @@ export class MultiplayerClient {
     this.sendPresence();
   }
 
+  /** Authoritative host check WITH automatic heartbeat failover so bots NEVER freeze! */
   public isHost(): boolean {
     const ids = Array.from(this.peers.keys()).sort();
-    return ids.length === 0 || ids[0] === this.peerId;
+    if (ids.length <= 1 || ids[0] === this.peerId) return true;
+    // Failover: if designated host hasn't synced in 2.2s, simulate locally so game never stalls
+    if (this.lastHostSyncAt === 0 || Date.now() - this.lastHostSyncAt > 2200) {
+      return true;
+    }
+    return false;
   }
 
   public getPeers(): PeerInfo[] {
@@ -96,7 +108,7 @@ export class MultiplayerClient {
   }
 
   private topic(channel: string): string {
-    return `morphic-skyridge/v1/${this.roomCode}/${channel}`;
+    return `morphic-val/v2/${this.roomCode}/${channel}`;
   }
 
   private tryBroker(idx: number) {
@@ -105,8 +117,8 @@ export class MultiplayerClient {
     this.callbacks.onStatusChange('connecting', `Connecting room ${this.roomCode}...`);
 
     const client = mqtt.connect(url, {
-      clientId: `skyridge_${this.peerId}_${Date.now().toString(36)}`,
-      connectTimeout: 7000,
+      clientId: `mval_${this.peerId}_${Date.now().toString(36)}`,
+      connectTimeout: 6000,
       reconnectPeriod: 4000,
       clean: true,
     });
@@ -131,7 +143,7 @@ export class MultiplayerClient {
         client.end(true);
         this.tryBroker(this.brokerIndex + 1);
       } else {
-        this.callbacks.onStatusChange('offline', 'Offline solo+bots mode');
+        this.callbacks.onStatusChange('offline', 'Offline solo + bots active');
       }
     });
 
@@ -180,6 +192,7 @@ export class MultiplayerClient {
           }
           case 'host_sync': {
             if (msg.hostId !== this.peerId) {
+              this.lastHostSyncAt = Date.now();
               this.callbacks.onHostSync(msg);
             }
             break;
@@ -192,6 +205,12 @@ export class MultiplayerClient {
             break;
           case 'kill':
             this.callbacks.onKill(msg);
+            break;
+          case 'smoke':
+            this.callbacks.onSmoke(msg);
+            break;
+          case 'spike':
+            this.callbacks.onSpike(msg);
             break;
           case 'rematch':
             this.callbacks.onRematch(msg);
@@ -211,7 +230,7 @@ export class MultiplayerClient {
         p.lastSeen = now;
         continue;
       }
-      if (now - p.lastSeen > 6500) {
+      if (now - p.lastSeen > 5500) {
         this.peers.delete(id);
         changed = true;
       }
@@ -268,6 +287,14 @@ export class MultiplayerClient {
 
   public sendKill(ev: Omit<NetKillEvent, 'type'>) {
     this.publish('events', { type: 'kill', ...ev });
+  }
+
+  public sendSmoke(ev: Omit<NetSmokeEvent, 'type'>) {
+    this.publish('events', { type: 'smoke', ...ev });
+  }
+
+  public sendSpike(ev: Omit<NetSpikeEvent, 'type'>) {
+    this.publish('events', { type: 'spike', ...ev });
   }
 
   public sendRematch(mode: GameMode) {
