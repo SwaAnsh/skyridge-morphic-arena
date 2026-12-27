@@ -4,10 +4,18 @@
   "assets": [
     {
       "key": "operative",
-      "role": "3D Rigged Agent (SKIRR — 62 bones, idle/walk/run)",
+      "role": "3D Rigged Attacker (SKIRR — 62 bones, idle/walk/run)",
       "morphicModel": "Morphic GPT Image 2 → Tripo H3.5 → Auto-Rig",
       "morphicAssetId": "01a2b5c4-a247-7044-a5dd-5d8abba7dfae",
       "path": "./assets/models/operative_rigged.glb",
+      "kind": "glb"
+    },
+    {
+      "key": "ossia",
+      "role": "3D Rigged Defender (OSSIA — 62 bones, idle/walk/run)",
+      "morphicModel": "Morphic GPT Image 2 → Tripo H3.5 → Auto-Rig",
+      "morphicAssetId": "pending",
+      "path": "./assets/models/ossia_rigged.glb",
       "kind": "glb"
     },
     {
@@ -24,6 +32,54 @@
       "morphicModel": "Morphic Meshy 7.5 (Text to 3D)",
       "morphicAssetId": "01a2b5d1-af55-7374-9015-110ef05a109b",
       "path": "./assets/models/operator_sniper.glb",
+      "kind": "glb"
+    },
+    {
+      "key": "villa",
+      "role": "3D Italian Terracotta Townhouse Villa",
+      "morphicModel": "Morphic Meshy 7.5 (Text to 3D)",
+      "morphicAssetId": "01a2b609-0472-7163-810e-70339472aa53",
+      "path": "./assets/models/italian_villa.glb",
+      "kind": "glb"
+    },
+    {
+      "key": "palazzo",
+      "role": "3D Ochre Italian Palazzo",
+      "morphicModel": "Morphic Meshy 7.5 (Text to 3D)",
+      "morphicAssetId": "01a2b609-9d51-7759-ba4d-c13bde322e51",
+      "path": "./assets/models/italian_palazzo.glb",
+      "kind": "glb"
+    },
+    {
+      "key": "bell_tower",
+      "role": "3D Medieval Italian Campanile Bell Tower",
+      "morphicModel": "Morphic Meshy 7.5 (Text to 3D)",
+      "morphicAssetId": "01a2b609-0ee2-71f2-a7f3-b2ed82217e68",
+      "path": "./assets/models/bell_tower.glb",
+      "kind": "glb"
+    },
+    {
+      "key": "archway",
+      "role": "3D Travertine Courtyard Stone Archway",
+      "morphicModel": "Morphic Meshy 7.5 (Text to 3D)",
+      "morphicAssetId": "01a2b609-2e71-762e-a24a-d11fb8068338",
+      "path": "./assets/models/stone_archway.glb",
+      "kind": "glb"
+    },
+    {
+      "key": "foliage",
+      "role": "3D Bougainvillea & Olive Stone Planter",
+      "morphicModel": "Morphic Meshy 7.5 (Text to 3D)",
+      "morphicAssetId": "01a2b609-7c49-73f8-8850-e8173a75467b",
+      "path": "./assets/models/mediterranean_foliage.glb",
+      "kind": "glb"
+    },
+    {
+      "key": "market_stall",
+      "role": "3D Sunlit Piazza Market Stall",
+      "morphicModel": "Morphic Meshy 7.5 (Text to 3D)",
+      "morphicAssetId": "01a2b609-8ee6-7166-a9a9-bd49f60ad073",
+      "path": "./assets/models/market_stall.glb",
       "kind": "glb"
     },
     {
@@ -51,8 +107,16 @@
       "kind": "glb"
     },
     {
+      "key": "skybox",
+      "role": "360° Golden-Hour Mediterranean Skybox HDRI",
+      "morphicModel": "Morphic GPT Image 2",
+      "morphicAssetId": "01a2b607-ce93-7710-8fcd-dcbd89262c8a",
+      "path": "./assets/textures/mediterranean_skybox.jpg",
+      "kind": "texture"
+    },
+    {
       "key": "plaza_texture",
-      "role": "Ascent Sandstone Courtyard Texture",
+      "role": "Ascent Sandstone Courtyard PBR Albedo + Normal",
       "morphicModel": "Morphic GPT Image 2",
       "morphicAssetId": "01a2b5bd-094c-742f-9e0c-43dc1a6a3c3e",
       "path": "./assets/textures/plaza_stone.jpg",
@@ -60,7 +124,7 @@
     },
     {
       "key": "wall_texture",
-      "role": "Mediterranean Terracotta Stucco Texture",
+      "role": "Mediterranean Terracotta Stucco PBR Base",
       "morphicModel": "Morphic GPT Image 2",
       "morphicAssetId": "01a2b5bd-149a-7403-ae7e-e6c248896424",
       "path": "./assets/textures/terracotta_wall.jpg",

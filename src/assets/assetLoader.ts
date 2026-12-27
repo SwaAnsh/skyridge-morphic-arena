@@ -5,11 +5,19 @@ import type { MorphicAssetEntry } from '../types';
 export interface LoadedMorphicAssets {
   manifest: MorphicAssetEntry[];
   operativeGltf: GLTF | null;
+  ossiaGltf: GLTF | null;
   weaponGltf: GLTF | null;
   operatorGltf: GLTF | null;
   beaconGltf: GLTF | null;
   coverGltf: GLTF | null;
   radianiteGltf: GLTF | null;
+  villaGltf: GLTF | null;
+  palazzoGltf: GLTF | null;
+  bellTowerGltf: GLTF | null;
+  archwayGltf: GLTF | null;
+  foliageGltf: GLTF | null;
+  marketStallGltf: GLTF | null;
+  skyboxTexture: THREE.Texture | null;
   plazaTexture: THREE.Texture | null;
   wallTexture: THREE.Texture | null;
   portraitEmberUrl: string;
@@ -21,10 +29,19 @@ export interface LoadedMorphicAssets {
 const DEFAULT_MANIFEST: MorphicAssetEntry[] = [
   {
     key: 'operative',
-    role: '3D Rigged Agent (SKIRR — 62 bones)',
+    role: '3D Rigged Attacker (SKIRR — 62 bones)',
     morphicModel: 'Morphic GPT Image 2 → Tripo H3.5 → Auto-Rig',
     morphicAssetId: '01a2b5c4-a247-7044-a5dd-5d8abba7dfae',
     path: './assets/models/operative_rigged.glb',
+    kind: 'glb',
+    status: 'pending',
+  },
+  {
+    key: 'ossia',
+    role: '3D Rigged Defender (OSSIA — 62 bones)',
+    morphicModel: 'Morphic GPT Image 2 → Tripo H3.5 → Auto-Rig',
+    morphicAssetId: 'pending',
+    path: './assets/models/ossia_rigged.glb',
     kind: 'glb',
     status: 'pending',
   },
@@ -47,8 +64,62 @@ const DEFAULT_MANIFEST: MorphicAssetEntry[] = [
     status: 'pending',
   },
   {
+    key: 'villa',
+    role: '3D Italian Terracotta Townhouse Villa',
+    morphicModel: 'Morphic Meshy 7.5 (Text to 3D)',
+    morphicAssetId: 'pending',
+    path: './assets/models/italian_villa.glb',
+    kind: 'glb',
+    status: 'pending',
+  },
+  {
+    key: 'palazzo',
+    role: '3D Ochre Mediterranean Palazzo',
+    morphicModel: 'Morphic Meshy 7.5 (Text to 3D)',
+    morphicAssetId: 'pending',
+    path: './assets/models/italian_palazzo.glb',
+    kind: 'glb',
+    status: 'pending',
+  },
+  {
+    key: 'bell_tower',
+    role: '3D Medieval Italian Campanile Bell Tower',
+    morphicModel: 'Morphic Meshy 7.5 (Text to 3D)',
+    morphicAssetId: 'pending',
+    path: './assets/models/bell_tower.glb',
+    kind: 'glb',
+    status: 'pending',
+  },
+  {
+    key: 'archway',
+    role: '3D Travertine Courtyard Stone Archway',
+    morphicModel: 'Morphic Meshy 7.5 (Text to 3D)',
+    morphicAssetId: 'pending',
+    path: './assets/models/stone_archway.glb',
+    kind: 'glb',
+    status: 'pending',
+  },
+  {
+    key: 'foliage',
+    role: '3D Bougainvillea & Olive Courtyard Planter',
+    morphicModel: 'Morphic Meshy 7.5 (Text to 3D)',
+    morphicAssetId: 'pending',
+    path: './assets/models/mediterranean_foliage.glb',
+    kind: 'glb',
+    status: 'pending',
+  },
+  {
+    key: 'market_stall',
+    role: '3D Sunlit Piazza Market Stall',
+    morphicModel: 'Morphic Meshy 7.5 (Text to 3D)',
+    morphicAssetId: 'pending',
+    path: './assets/models/market_stall.glb',
+    kind: 'glb',
+    status: 'pending',
+  },
+  {
     key: 'beacon',
-    role: '3D Spike / Site Beacon',
+    role: '3D Spike Device (Node 09 Beacon)',
     morphicModel: 'Morphic Meshy 7.5 (Text to 3D)',
     morphicAssetId: '01a2b5bd-f704-7376-b8e2-bc08f672942b',
     path: './assets/models/node09_beacon.glb',
@@ -74,8 +145,17 @@ const DEFAULT_MANIFEST: MorphicAssetEntry[] = [
     status: 'pending',
   },
   {
+    key: 'skybox',
+    role: '360° Golden-Hour Mediterranean Skybox HDRI',
+    morphicModel: 'Morphic GPT Image 2',
+    morphicAssetId: 'pending',
+    path: './assets/textures/mediterranean_skybox.jpg',
+    kind: 'texture',
+    status: 'pending',
+  },
+  {
     key: 'plaza_texture',
-    role: 'Ascent Sandstone Courtyard Texture',
+    role: 'Ascent Sandstone Courtyard PBR Base',
     morphicModel: 'Morphic GPT Image 2',
     morphicAssetId: '01a2b5bd-094c-742f-9e0c-43dc1a6a3c3e',
     path: './assets/textures/plaza_stone.jpg',
@@ -84,7 +164,7 @@ const DEFAULT_MANIFEST: MorphicAssetEntry[] = [
   },
   {
     key: 'wall_texture',
-    role: 'Mediterranean Terracotta Stucco Texture',
+    role: 'Mediterranean Terracotta Stucco PBR Base',
     morphicModel: 'Morphic GPT Image 2',
     morphicAssetId: '01a2b5bd-149a-7403-ae7e-e6c248896424',
     path: './assets/textures/terracotta_wall.jpg',
@@ -120,7 +200,7 @@ const DEFAULT_MANIFEST: MorphicAssetEntry[] = [
   },
   {
     key: 'bgm_arena',
-    role: 'Tactical Lobby & Arena Music',
+    role: 'Tactical Arena Music Loop',
     morphicModel: 'Morphic Audio Music',
     morphicAssetId: '01a2b5bd-3987-736f-9b12-cf1d6d96045c',
     path: './assets/audio/arena_bgm.mp3',
@@ -175,11 +255,19 @@ export async function loadMorphicAssets(
   const result: LoadedMorphicAssets = {
     manifest,
     operativeGltf: null,
+    ossiaGltf: null,
     weaponGltf: null,
     operatorGltf: null,
     beaconGltf: null,
     coverGltf: null,
     radianiteGltf: null,
+    villaGltf: null,
+    palazzoGltf: null,
+    bellTowerGltf: null,
+    archwayGltf: null,
+    foliageGltf: null,
+    marketStallGltf: null,
+    skyboxTexture: null,
     plazaTexture: null,
     wallTexture: null,
     portraitEmberUrl: makeFallbackPortraitSvg('ember'),
@@ -209,21 +297,61 @@ export async function loadMorphicAssets(
               m.receiveShadow = true;
             }
           });
-          if (entry.key === 'operative') result.operativeGltf = gltf;
-          else if (entry.key === 'weapon') result.weaponGltf = gltf;
-          else if (entry.key === 'operator') result.operatorGltf = gltf;
-          else if (entry.key === 'beacon') result.beaconGltf = gltf;
-          else if (entry.key === 'cover') result.coverGltf = gltf;
-          else if (entry.key === 'radianite') result.radianiteGltf = gltf;
+          switch (entry.key) {
+            case 'operative':
+              result.operativeGltf = gltf;
+              break;
+            case 'ossia':
+              result.ossiaGltf = gltf;
+              break;
+            case 'weapon':
+              result.weaponGltf = gltf;
+              break;
+            case 'operator':
+              result.operatorGltf = gltf;
+              break;
+            case 'beacon':
+              result.beaconGltf = gltf;
+              break;
+            case 'cover':
+              result.coverGltf = gltf;
+              break;
+            case 'radianite':
+              result.radianiteGltf = gltf;
+              break;
+            case 'villa':
+              result.villaGltf = gltf;
+              break;
+            case 'palazzo':
+              result.palazzoGltf = gltf;
+              break;
+            case 'bell_tower':
+              result.bellTowerGltf = gltf;
+              break;
+            case 'archway':
+              result.archwayGltf = gltf;
+              break;
+            case 'foliage':
+              result.foliageGltf = gltf;
+              break;
+            case 'market_stall':
+              result.marketStallGltf = gltf;
+              break;
+          }
           entry.status = 'loaded';
         } else if (entry.kind === 'texture') {
           const tex = await texLoader.loadAsync(entry.path);
-          tex.wrapS = THREE.RepeatWrapping;
-          tex.wrapT = THREE.RepeatWrapping;
           tex.colorSpace = THREE.SRGBColorSpace;
           tex.anisotropy = 8;
-          if (entry.key === 'plaza_texture') result.plazaTexture = tex;
-          else if (entry.key === 'wall_texture') result.wallTexture = tex;
+          if (entry.key === 'skybox') {
+            tex.mapping = THREE.EquirectangularReflectionMapping;
+            result.skyboxTexture = tex;
+          } else {
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            if (entry.key === 'plaza_texture') result.plazaTexture = tex;
+            else if (entry.key === 'wall_texture') result.wallTexture = tex;
+          }
           entry.status = 'loaded';
         } else if (entry.kind === 'portrait') {
           if (entry.key === 'portrait_ember') result.portraitEmberUrl = entry.path;

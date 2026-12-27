@@ -5,6 +5,7 @@ import { BotManager } from '../ai/botController';
 import { SoundEngine } from '../audio/soundEngine';
 import { FirstPersonWeapon, OperativeVisual } from '../entities/operativeVisual';
 import { MultiplayerClient, type PeerInfo } from '../net/multiplayer';
+import { createPostFxPipeline, type PostFxPipeline } from '../render/postfx';
 import {
   WEAPONS,
   type BoxCollider,
@@ -44,6 +45,7 @@ const ROUNDS_TO_WIN = 5;
 export class GameEngine {
   private canvas: HTMLCanvasElement;
   private renderer: THREE.WebGLRenderer;
+  private postFx: PostFxPipeline;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private arena: ArenaData;
@@ -53,6 +55,7 @@ export class GameEngine {
   private net: MultiplayerClient;
   private botManager = new BotManager();
   private weapon: FirstPersonWeapon;
+  private bulletHoles: THREE.Mesh[] = [];
 
   private mode: GameMode = '3v3';
   private roomCode = '';
@@ -140,39 +143,48 @@ export class GameEngine {
     this.renderer.toneMappingExposure = 1.06;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0xcde0f0);
-    this.scene.fog = new THREE.FogExp2(0xe2d4be, 0.0082);
+    this.scene.fog = new THREE.FogExp2(0xe4d2b4, 0.0068);
 
-    // PMREM IBL Environment so Morphic 3D rifles, Radianite crates & rigged agents shine with rich PBR reflections!
+    // Real 360° Morphic Golden-Hour Mediterranean Skybox HDRI for sky + metallic/stone IBL reflections!
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.65;
+    if (assets.skyboxTexture) {
+      this.scene.background = assets.skyboxTexture;
+      this.scene.backgroundIntensity = 1.05;
+      this.scene.environment = pmrem.fromEquirectangular(assets.skyboxTexture).texture;
+      this.scene.environmentIntensity = 0.85;
+    } else {
+      this.scene.background = new THREE.Color(0xcde0f0);
+      this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      this.scene.environmentIntensity = 0.65;
+    }
     pmrem.dispose();
 
     const portrait = window.innerWidth < window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(portrait ? 84 : 74, window.innerWidth / window.innerHeight, 0.1, 240);
+    this.camera = new THREE.PerspectiveCamera(portrait ? 84 : 74, window.innerWidth / window.innerHeight, 0.1, 260);
     this.scene.add(this.camera);
 
-    // Sunlit Ascent Mediterranean Lighting
-    const hemi = new THREE.HemisphereLight(0xfff4e2, 0x8b6e55, 0.85);
+    // Warm Golden-Hour Mediterranean Directional Sun + Sky/Terracotta Bounce Light
+    const hemi = new THREE.HemisphereLight(0xcfe4ff, 0x9c724d, 0.72);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xffe8c2, 2.5);
-    sun.position.set(28, 52, 24);
+    const sun = new THREE.DirectionalLight(0xffe1b0, 2.85);
+    sun.position.set(34, 48, 22);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 6;
-    sun.shadow.camera.far = 130;
-    sun.shadow.camera.left = -38;
-    sun.shadow.camera.right = 38;
-    sun.shadow.camera.top = 38;
-    sun.shadow.camera.bottom = -38;
-    sun.shadow.bias = -0.0004;
+    sun.shadow.camera.far = 140;
+    sun.shadow.camera.left = -40;
+    sun.shadow.camera.right = 40;
+    sun.shadow.camera.top = 40;
+    sun.shadow.camera.bottom = -40;
+    sun.shadow.bias = -0.00045;
     this.scene.add(sun);
 
-    const rimLight = new THREE.DirectionalLight(0x88c0f0, 0.52);
-    rimLight.position.set(-30, 22, -26);
+    const rimLight = new THREE.DirectionalLight(0x7ab4ec, 0.48);
+    rimLight.position.set(-32, 22, -26);
     this.scene.add(rimLight);
+
+    this.postFx = createPostFxPipeline(this.renderer, this.scene, this.camera, this.isTouchDevice);
 
     this.arena = buildValorantArena(assets);
     this.scene.add(this.arena.group);
@@ -415,6 +427,7 @@ export class GameEngine {
       this.selectedTeam === 'ember' ? this.assets.portraitEmberUrl : this.assets.portraitCobaltUrl
     );
     this.selectWeapon('vandal');
+    this.weapon.setTeamAccent(this.selectedTeam);
     this.weapon.group.visible = true;
 
     if (this.net.isHost()) {
@@ -911,7 +924,10 @@ export class GameEngine {
     const endPoint = origin.clone().addScaledVector(dir, hitDist);
     const muzzleWorld = new THREE.Vector3(0.22, -0.16, -0.82).applyMatrix4(this.camera.matrixWorld);
     this.spawnTracer(muzzleWorld, endPoint, this.local.team, this.activeWeapon);
-    this.spawnSparks(endPoint, hitTarget ? 0xff4655 : 0xffe4a0, hitTarget ? 7 : 4);
+    this.spawnSparks(endPoint, hitTarget ? 0xff4655 : 0xffe4a0, hitTarget ? 9 : 5);
+    if (!hitTarget && hitDist < 80) {
+      this.spawnBulletMark(endPoint);
+    }
 
     this.net.sendShoot({
       shooterId: this.local.id,
@@ -1107,6 +1123,22 @@ export class GameEngine {
     this.scene.add(mesh);
     const life = weapon === 'operator' ? 0.24 : 0.1;
     this.tracers.push({ mesh, life, maxLife: life });
+  }
+
+  private spawnBulletMark(pos: THREE.Vector3) {
+    const m = new THREE.Mesh(
+      new THREE.SphereGeometry(0.055, 6, 6),
+      new THREE.MeshBasicMaterial({ color: 0x161412 })
+    );
+    m.position.copy(pos);
+    this.scene.add(m);
+    this.bulletHoles.push(m);
+    if (this.bulletHoles.length > 40) {
+      const old = this.bulletHoles.shift()!;
+      this.scene.remove(old);
+      old.geometry.dispose();
+      (old.material as THREE.Material).dispose();
+    }
   }
 
   private spawnSparks(pos: THREE.Vector3, colorHex: number, count: number) {
@@ -1358,6 +1390,7 @@ export class GameEngine {
     // Update bots (ALWAYS active in lobby preview AND live match!)
     this.botManager.updateBots(this.bots, all, this.arena, activeColliders, this.match, dt, this.elapsed, {
       onBotFire: (bot, origin, hitPoint, target, dmg, hs) => {
+        this.visuals.get(bot.id)?.triggerMuzzleFlash();
         this.spawnTracer(origin, hitPoint, bot.team, bot.weapon);
         this.spawnSparks(hitPoint, target ? 0xff4655 : 0xffe4a0, 3);
         this.net.sendShoot({
@@ -1531,6 +1564,7 @@ export class GameEngine {
     this.camera.updateProjectionMatrix();
     this.weapon.setCompactViewport(portrait);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.postFx.resize(window.innerWidth, window.innerHeight);
   }
 
   private loop = () => {
@@ -1565,6 +1599,6 @@ export class GameEngine {
 
     this.arena.updateVisuals(this.elapsed, this.match.phase === 'buy', this.match.spike);
     this.syncVisuals(dt);
-    this.renderer.render(this.scene, this.camera);
+    this.postFx.render();
   };
 }

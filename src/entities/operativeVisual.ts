@@ -18,16 +18,22 @@ export class OperativeVisual {
   private lastLabelKey = '';
   private fallbackLegs: THREE.Mesh[] = [];
   private isEnemyTintApplied = false;
+  private thirdPersonFlash: THREE.Mesh;
+  private flashTimer = 0;
 
   constructor(team: TeamId, name: string, assets: LoadedMorphicAssets, isEnemy: boolean) {
     this.root.add(this.bodyGroup);
 
-    if (assets.operativeGltf) {
-      const cloned = SkeletonUtils.clone(assets.operativeGltf.scene);
+    // Distinct rigged hero models: Attackers = SKIRR, Defenders = OSSIA (falls back to tinted SKIRR)
+    const charGltf = team === 'cobalt' && assets.ossiaGltf ? assets.ossiaGltf : assets.operativeGltf;
+    const usingDistinctOssia = team === 'cobalt' && Boolean(assets.ossiaGltf);
+
+    if (charGltf) {
+      const cloned = SkeletonUtils.clone(charGltf.scene);
       const box = new THREE.Box3().setFromObject(cloned);
       const size = new THREE.Vector3();
       box.getSize(size);
-      const scale = size.y > 0.001 ? 1.82 / size.y : 1;
+      const scale = size.y > 0.001 ? 1.84 / size.y : 1;
       cloned.scale.multiplyScalar(scale);
       cloned.rotation.y = Math.PI;
 
@@ -47,16 +53,16 @@ export class OperativeVisual {
           if (m.material) {
             const mat = (m.material as THREE.MeshStandardMaterial).clone();
             if (isEnemy) {
-              // Signature Valorant crimson enemy outline glow for razor-sharp corner spotting!
+              // Subtle Valorant red outline/rim highlight for crisp readability in sunlit streets
               if (mat.emissive) {
-                mat.emissive.setHex(0x8a101b);
-                mat.emissiveIntensity = 0.42;
+                mat.emissive.setHex(0x9c1120);
+                mat.emissiveIntensity = 0.34;
               }
-            } else if (team === 'cobalt') {
-              if (mat.color) mat.color.multiply(new THREE.Color(0x90d6ff));
+            } else if (!usingDistinctOssia && team === 'cobalt') {
+              if (mat.color) mat.color.multiply(new THREE.Color(0x94d8ff));
               if (mat.emissive) {
                 mat.emissive.setHex(0x0c4a6e);
-                mat.emissiveIntensity = 0.32;
+                mat.emissiveIntensity = 0.25;
               }
             }
             m.material = mat;
@@ -66,9 +72,9 @@ export class OperativeVisual {
 
       this.bodyGroup.add(cloned);
 
-      if (assets.operativeGltf.animations && assets.operativeGltf.animations.length > 0) {
+      if (charGltf.animations && charGltf.animations.length > 0) {
         this.mixer = new THREE.AnimationMixer(cloned);
-        const clips = assets.operativeGltf.animations;
+        const clips = charGltf.animations;
         const idleClip = clips.find((c) => /idle/i.test(c.name)) || clips[0];
         const walkClip = clips.find((c) => /walk/i.test(c.name)) || clips[0];
         const runClip = clips.find((c) => /run/i.test(c.name)) || walkClip;
@@ -81,21 +87,58 @@ export class OperativeVisual {
       this.buildFallbackTrooper(team, isEnemy);
     }
 
-    // Clean subtle tactical ground ring beneath agent boots (never blocks torso/visor!)
+    // Equip real Morphic 3D tactical rifle in third-person combat stance so agents are visibly armed!
+    if (assets.weaponGltf) {
+      const gun = assets.weaponGltf.scene.clone(true);
+      const box = new THREE.Box3().setFromObject(gun);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const maxDim = Math.max(size.x, size.y, size.z, 0.01);
+      gun.scale.multiplyScalar(0.74 / maxDim);
+      if (size.x > size.z) gun.rotation.y = -Math.PI / 2;
+      const b2 = new THREE.Box3().setFromObject(gun);
+      const ctr = new THREE.Vector3();
+      b2.getCenter(ctr);
+      gun.position.sub(ctr);
+      const gunHolder = new THREE.Group();
+      gunHolder.add(gun);
+      gunHolder.position.set(0.28, 1.24, -0.34);
+      gunHolder.rotation.set(0.05, 0.06, 0);
+      this.bodyGroup.add(gunHolder);
+    }
+
+    // Third-person muzzle flash when bot/remote shoots
+    this.thirdPersonFlash = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.16, 0),
+      new THREE.MeshBasicMaterial({ color: 0xffd670, transparent: true, opacity: 0.95 })
+    );
+    this.thirdPersonFlash.position.set(0.28, 1.26, -0.78);
+    this.thirdPersonFlash.visible = false;
+    this.bodyGroup.add(this.thirdPersonFlash);
+
+    // Subtle grounded tactical boot ring + soft contact shadow disc
+    const shadowDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(0.55, 20),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false })
+    );
+    shadowDisc.rotation.x = -Math.PI / 2;
+    shadowDisc.position.y = 0.02;
+    this.bodyGroup.add(shadowDisc);
+
     this.enemyHalo = new THREE.Mesh(
-      new THREE.RingGeometry(0.42, 0.52, 24),
+      new THREE.RingGeometry(0.42, 0.5, 24),
       new THREE.MeshBasicMaterial({
         color: isEnemy ? 0xff3347 : 0x2fd4c6,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.65,
       })
     );
     this.enemyHalo.rotation.x = -Math.PI / 2;
     this.enemyHalo.position.y = 0.04;
     this.bodyGroup.add(this.enemyHalo);
 
-    // Overhead Tactical Callsign + Armor/HP Bar
+    // Overhead Tactical Callsign + HP Bar
     this.nameCanvas = document.createElement('canvas');
     this.nameCanvas.width = 256;
     this.nameCanvas.height = 64;
@@ -103,10 +146,16 @@ export class OperativeVisual {
     const spriteMat = new THREE.SpriteMaterial({ map: this.nameTex, depthTest: false, transparent: true });
     this.nameSprite = new THREE.Sprite(spriteMat);
     this.nameSprite.position.set(0, 2.22, 0);
-    this.nameSprite.scale.set(1.5, 0.38, 1);
+    this.nameSprite.scale.set(1.45, 0.36, 1);
     this.root.add(this.nameSprite);
 
     this.redrawNameplate(name, isEnemy, 150, 150);
+  }
+
+  public triggerMuzzleFlash() {
+    this.flashTimer = 0.065;
+    this.thirdPersonFlash.visible = true;
+    this.thirdPersonFlash.rotation.z = Math.random() * Math.PI;
   }
 
   public matchesEnemyState(isEnemy: boolean): boolean {
@@ -122,7 +171,6 @@ export class OperativeVisual {
       emissive: accentCol,
       emissiveIntensity: isEnemy ? 0.35 : 0.2,
     });
-
     for (const sx of [-0.14, 0.14]) {
       const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.62, 6, 10), suitMat);
       leg.position.set(sx, 0.45, 0);
@@ -134,7 +182,6 @@ export class OperativeVisual {
     torso.position.set(0, 1.12, 0);
     torso.castShadow = true;
     this.bodyGroup.add(torso);
-
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 14), suitMat);
     head.position.set(0, 1.65, 0);
     head.castShadow = true;
@@ -148,7 +195,6 @@ export class OperativeVisual {
 
     const ctx = this.nameCanvas.getContext('2d')!;
     ctx.clearRect(0, 0, 256, 64);
-
     ctx.fillStyle = isEnemy ? 'rgba(32, 12, 16, 0.78)' : 'rgba(12, 26, 30, 0.76)';
     ctx.fillRect(20, 6, 216, 48);
 
@@ -169,6 +215,11 @@ export class OperativeVisual {
   public update(state: CombatantState, dt: number, time: number, isEnemy: boolean) {
     this.root.visible = state.alive;
     if (!state.alive) return;
+
+    if (this.flashTimer > 0) {
+      this.flashTimer -= dt;
+      if (this.flashTimer <= 0) this.thirdPersonFlash.visible = false;
+    }
 
     const lerpAmt = Math.min(1, dt * 18);
     this.root.position.x += (state.x - this.root.position.x) * lerpAmt;
@@ -207,7 +258,7 @@ export class OperativeVisual {
   }
 }
 
-/** First-person swappable Valorant weapon viewmodel (Vandal-9, Riprap SMG, Operator-X) */
+/** First-person Valorant weapon rig WITH sculpted tactical gloved hands & forearms! */
 export class FirstPersonWeapon {
   public readonly group = new THREE.Group();
   private models: Record<WeaponId, THREE.Group>;
@@ -223,6 +274,7 @@ export class FirstPersonWeapon {
   private baseX = 0.27;
   private baseY = -0.24;
   private baseZ = -0.54;
+  private accentArmMat: THREE.MeshStandardMaterial;
 
   constructor(assets: LoadedMorphicAssets) {
     this.group.position.set(this.baseX, this.baseY, this.baseZ);
@@ -261,19 +313,13 @@ export class FirstPersonWeapon {
           new THREE.MeshStandardMaterial({ color: tintHex || 0x222831, roughness: 0.4, metalness: 0.65 })
         );
         holder.add(body);
-        const accent = new THREE.Mesh(
-          new THREE.BoxGeometry(0.085, 0.025, len * 0.65),
-          new THREE.MeshStandardMaterial({ color: 0xff4655, roughness: 0.45 })
-        );
-        accent.position.y = 0.05;
-        holder.add(accent);
       }
       return holder;
     };
 
     const vandalModel = makeWeaponFromGltf(assets.weaponGltf, 0.74);
-    const spectreModel = makeWeaponFromGltf(assets.weaponGltf, 0.56, 0x9bd7ff);
-    const operatorModel = makeWeaponFromGltf(assets.operatorGltf || assets.weaponGltf, 0.94, 0xffd2c4);
+    const spectreModel = makeWeaponFromGltf(assets.weaponGltf, 0.58, 0x9bd7ff);
+    const operatorModel = makeWeaponFromGltf(assets.operatorGltf || assets.weaponGltf, 0.96);
 
     this.models = {
       vandal: vandalModel,
@@ -286,17 +332,23 @@ export class FirstPersonWeapon {
       this.group.add(this.models[key]);
     }
 
+    this.accentArmMat = new THREE.MeshStandardMaterial({ color: 0xe85a2a });
+
     this.muzzleFlash = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.07, 0),
-      new THREE.MeshBasicMaterial({ color: 0xffd26a, transparent: true, opacity: 0.95 })
+      new THREE.OctahedronGeometry(0.072, 0),
+      new THREE.MeshBasicMaterial({ color: 0xffd26a, transparent: true, opacity: 0.96 })
     );
-    this.muzzleFlash.position.set(0, 0.03, -0.44);
+    this.muzzleFlash.position.set(0, 0.03, -0.46);
     this.muzzleFlash.visible = false;
     this.group.add(this.muzzleFlash);
 
-    this.muzzleLight = new THREE.PointLight(0xffaa44, 0, 5.5);
-    this.muzzleLight.position.set(0, 0.05, -0.46);
+    this.muzzleLight = new THREE.PointLight(0xffaa44, 0, 6.5);
+    this.muzzleLight.position.set(0, 0.05, -0.48);
     this.group.add(this.muzzleLight);
+  }
+
+  public setTeamAccent(team: TeamId) {
+    this.accentArmMat.color.setHex(team === 'ember' ? 0xe85a2a : 0x2fd4c6);
   }
 
   public setWeapon(id: WeaponId) {
@@ -307,9 +359,9 @@ export class FirstPersonWeapon {
   }
 
   public setCompactViewport(compact: boolean) {
-    this.baseX = compact ? 0.16 : 0.27;
-    this.baseY = compact ? -0.25 : -0.24;
-    this.baseZ = compact ? -0.58 : -0.54;
+    this.baseX = compact ? 0.16 : 0.26;
+    this.baseY = compact ? -0.25 : -0.23;
+    this.baseZ = compact ? -0.58 : -0.53;
   }
 
   public triggerFire(kick: number) {
@@ -318,7 +370,7 @@ export class FirstPersonWeapon {
     this.flashTimer = 0.045;
     this.muzzleFlash.visible = true;
     this.muzzleFlash.rotation.z = Math.random() * Math.PI;
-    this.muzzleLight.intensity = 3.5;
+    this.muzzleLight.intensity = 3.8;
   }
 
   public update(
@@ -351,7 +403,7 @@ export class FirstPersonWeapon {
     const targetAds = ads ? 1 : 0;
     this.adsBlend += (targetAds - this.adsBlend) * Math.min(1, dt * 14);
 
-    const x = this.baseX * (1 - this.adsBlend) + 0.04 * this.adsBlend + bobX;
+    const x = this.baseX * (1 - this.adsBlend) + 0.03 * this.adsBlend + bobX;
     const y = this.baseY * (1 - this.adsBlend) + -0.17 * this.adsBlend - bobY - this.reloadAnim * 0.16;
     const z = this.baseZ * (1 - this.adsBlend) + -0.44 * this.adsBlend + this.recoilZ;
 
