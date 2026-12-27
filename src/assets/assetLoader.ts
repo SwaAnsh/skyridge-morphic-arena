@@ -40,7 +40,7 @@ const DEFAULT_MANIFEST: MorphicAssetEntry[] = [
     key: 'ossia',
     role: '3D Rigged Defender (OSSIA — 62 bones)',
     morphicModel: 'Morphic GPT Image 2 → Tripo H3.5 → Auto-Rig',
-    morphicAssetId: 'pending',
+    morphicAssetId: '01a2b60f-4969-711a-b7a2-c26066361397',
     path: './assets/models/ossia_rigged.glb',
     kind: 'glb',
     status: 'pending',
